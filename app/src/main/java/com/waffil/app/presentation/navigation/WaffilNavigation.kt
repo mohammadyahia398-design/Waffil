@@ -155,7 +155,7 @@ private fun ChatScreen(container: AppContainer, onBack: () -> Unit) {
         if (conversationId == null) conversationId = container.conversationRepository.createConversation()
     }
     val messageFlow = remember(conversationId) {
-        conversationId?.let { container.conversationRepository.observeMessages(it) } ?: flowOf(emptyList())
+        conversationId?.let { container.conversationRepository.observeMessages(it) } ?: flowOf<List<MessageEntity>>(emptyList())
     }
     val messages by messageFlow.collectAsState(initial = emptyList())
 
@@ -251,7 +251,11 @@ private fun ImageScreen(container: AppContainer, onBack: () -> Unit) {
                 generated = null
                 scope.launch {
                     try {
-                        generated = container.imageGenerationRepository.generate(text)
+                        val profile = container.settingsRepository.getSettings()
+                        val fullPrompt = if (profile.characterName.isNotBlank()) {
+                            "Fictional adult character ${profile.characterName}, age ${profile.characterAge}. ${profile.characterDescription}. Scene: $text"
+                        } else text
+                        generated = container.imageGenerationRepository.generate(fullPrompt)
                     } catch (e: Exception) {
                         error = e.message ?: "Image generation failed."
                     } finally {
@@ -281,6 +285,11 @@ private fun SettingsScreen(container: AppContainer, settings: WaffilSettings, on
     var comfyWorkflow by rememberSaveable(settings.comfyUiWorkflowJson) { mutableStateOf(settings.comfyUiWorkflowJson) }
     var comfyNode by rememberSaveable(settings.comfyUiPositivePromptNode) { mutableStateOf(settings.comfyUiPositivePromptNode) }
     var status by remember { mutableStateOf<String?>(null) }
+    var characterName by rememberSaveable(settings.characterName) { mutableStateOf(settings.characterName) }
+    var characterAge by rememberSaveable(settings.characterAge) { mutableStateOf(settings.characterAge.toString()) }
+    var characterDescription by rememberSaveable(settings.characterDescription) { mutableStateOf(settings.characterDescription) }
+    var characterInstructions by rememberSaveable(settings.characterInstructions) { mutableStateOf(settings.characterInstructions) }
+    var characterMemory by rememberSaveable(settings.characterMemory) { mutableStateOf(settings.characterMemory) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -359,6 +368,29 @@ private fun SettingsScreen(container: AppContainer, settings: WaffilSettings, on
                 }.onSuccess { comfyToken = ""; status = "ComfyUI settings saved." }.onFailure { status = it.message }
             }
         }) { Text("Save ComfyUI settings") }
+
+        Divider()
+        Text("Roleplay character profile", style = MaterialTheme.typography.titleMedium)
+        Text("This profile is added to chat context and can be included in image prompts. The age must be 18 or older.", style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(characterName, { characterName = it }, Modifier.fillMaxWidth(), label = { Text("Character name") })
+        OutlinedTextField(characterAge, { characterAge = it }, Modifier.fillMaxWidth(), label = { Text("Character age (18+)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        OutlinedTextField(characterDescription, { characterDescription = it }, Modifier.fillMaxWidth(), label = { Text("Appearance and background") }, minLines = 3, maxLines = 5)
+        OutlinedTextField(characterInstructions, { characterInstructions = it }, Modifier.fillMaxWidth(), label = { Text("Personality and roleplay instructions") }, minLines = 3, maxLines = 5)
+        OutlinedTextField(characterMemory, { characterMemory = it }, Modifier.fillMaxWidth(), label = { Text("Continuity memory / facts to remember") }, minLines = 3, maxLines = 5)
+        Button(onClick = {
+            scope.launch {
+                runCatching {
+                    container.settingsRepository.updateRoleplayCharacter(
+                        characterName,
+                        characterAge.toInt(),
+                        characterDescription,
+                        characterInstructions,
+                        characterMemory
+                    )
+                }.onSuccess { status = "Character profile and continuity notes saved." }
+                    .onFailure { status = it.message }
+            }
+        }) { Text("Save character profile") }
 
         Divider()
         OutlinedButton(onClick = {
