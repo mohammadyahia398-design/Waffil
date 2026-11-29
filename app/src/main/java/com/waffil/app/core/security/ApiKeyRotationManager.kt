@@ -124,6 +124,8 @@ class ProviderCredentialVault(
         secureStore.read(providerId, credentialId)
     }
 
+    suspend fun list(providerId: String): List<ProviderCredential> = index.list(providerId)
+
     suspend fun remove(providerId: String, credentialId: String) = withContext(Dispatchers.IO) {
         secureStore.clear(providerId, credentialId)
         index.remove(providerId, credentialId)
