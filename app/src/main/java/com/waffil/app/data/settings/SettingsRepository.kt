@@ -2,6 +2,7 @@ package com.waffil.app.data.settings
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.waffil.app.core.security.SecureApiKeyStore
@@ -22,7 +23,8 @@ data class WaffilSettings(
     val civitaiModelAir: String = "urn:air:sdxl:checkpoint:civitai:101055@128078",
     val comfyUiBaseUrl: String = "",
     val comfyUiWorkflowJson: String = "{}",
-    val comfyUiPositivePromptNode: String = "6"
+    val comfyUiPositivePromptNode: String = "6",
+    val adultModeEnabled: Boolean = false
 )
 
 interface SettingsRepository {
@@ -39,6 +41,7 @@ interface SettingsRepository {
     suspend fun updateCivitaiModelAir(modelAir: String)
     suspend fun updateComfyUiBaseUrl(url: String)
     suspend fun updateComfyUiWorkflow(json: String, positivePromptNode: String)
+    suspend fun setAdultModeEnabled(enabled: Boolean)
 }
 
 class SettingsRepositoryImpl(
@@ -57,7 +60,8 @@ class SettingsRepositoryImpl(
             civitaiModelAir = preferences[CIVITAI_MODEL] ?: DEFAULT_CIVITAI_MODEL,
             comfyUiBaseUrl = preferences[COMFY_URL] ?: "",
             comfyUiWorkflowJson = preferences[COMFY_WORKFLOW] ?: "{}",
-            comfyUiPositivePromptNode = preferences[COMFY_POSITIVE_NODE] ?: "6"
+            comfyUiPositivePromptNode = preferences[COMFY_POSITIVE_NODE] ?: "6",
+            adultModeEnabled = preferences[ADULT_MODE] ?: false
         )
     }
 
@@ -110,6 +114,10 @@ class SettingsRepositoryImpl(
         dataStore.edit { it[COMFY_URL] = value }
     }
 
+    override suspend fun setAdultModeEnabled(enabled: Boolean) {
+        dataStore.edit { it[ADULT_MODE] = enabled }
+    }
+
     override suspend fun updateComfyUiWorkflow(json: String, positivePromptNode: String) {
         require(json.length <= 1_000_000) { "ComfyUI workflow is too large." }
         require(positivePromptNode.matches(Regex("[A-Za-z0-9_-]{1,40}"))) { "Invalid prompt node ID." }
@@ -131,6 +139,7 @@ class SettingsRepositoryImpl(
         val COMFY_URL = stringPreferencesKey("comfyui_base_url")
         val COMFY_WORKFLOW = stringPreferencesKey("comfyui_workflow_json")
         val COMFY_POSITIVE_NODE = stringPreferencesKey("comfyui_positive_prompt_node")
+        val ADULT_MODE = booleanPreferencesKey("adult_mode_enabled")
         val MODEL_PATTERN = Regex("[A-Za-z0-9._-]{1,100}")
         val OPENROUTER_MODEL_PATTERN = Regex("[A-Za-z0-9._-]+/[A-Za-z0-9._:-]+")
         val CHAT_PROVIDERS = setOf("gemini", "openrouter")
