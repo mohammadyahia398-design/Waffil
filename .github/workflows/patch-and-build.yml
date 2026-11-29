@@ -177,10 +177,14 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Run unit tests
-        run: gradle --no-daemon testDebugUnitTest
+        run: |
+          set -o pipefail
+          gradle --no-daemon testDebugUnitTest 2>&1 | tee -a build.log
 
       - name: Assemble debug APK
-        run: gradle --no-daemon assembleDebug
+        run: |
+          set -o pipefail
+          gradle --no-daemon assembleDebug 2>&1 | tee -a build.log
 
       - name: Verify APK exists
         run: test -s app/build/outputs/apk/debug/app-debug.apk
@@ -205,3 +209,39 @@ jobs:
           git push origin main
           git push origin --delete "$BRANCH"
           echo "Build green. Merged into main." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish APK to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="build-${GITHUB_RUN_NUMBER}"
+          cp app/build/outputs/apk/debug/app-debug.apk "Waffil-${tag}.apk"
+          gh release create "$tag" "Waffil-${tag}.apk" \
+            --target main \
+            --title "Waffil ${tag}" \
+            --notes "Debug build from: ${FILES}" \
+            --latest
+          echo "APK published: Releases -> ${tag}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Error summary
+        if: failure()
+        run: |
+          {
+            echo "## ❌ Build failed"
+            echo ""
+            if [ -f build.log ]; then
+              echo "### Errors (copy this)"
+              echo '```'
+              grep -E "^e: |error:|FAILED|What went wrong|Could not|Unresolved reference|> Task .*FAILED" build.log \
+                | grep -v "^> Configure" | awk '!seen[$0]++' | head -40 || true
+              echo '```'
+              echo ""
+              echo "### What went wrong"
+              echo '```'
+              awk '/\* What went wrong:/{f=1} /\* Try:/{f=0} f' build.log | head -25 || true
+              echo '```'
+            else
+              echo "No build log: failure happened before the build (patch step). Check that step's log."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
