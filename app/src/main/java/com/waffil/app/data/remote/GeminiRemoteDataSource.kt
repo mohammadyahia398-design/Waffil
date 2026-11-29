@@ -13,6 +13,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+data class GeminiMessage(val role: String, val text: String)
 data class GeneratedImage(val mimeType: String, val bytes: ByteArray, val accompanyingText: String?)
 
 class GeminiRemoteDataSource(
@@ -24,29 +25,40 @@ class GeminiRemoteDataSource(
         .callTimeout(150, TimeUnit.SECONDS)
         .build()
 ) {
-    suspend fun generateText(prompt: String): String = withContext(Dispatchers.IO) {
-        require(prompt.isNotBlank()) { "Prompt must not be blank." }
+    suspend fun generateText(history: List<GeminiMessage>): String = withContext(Dispatchers.IO) {
+        require(history.isNotEmpty() && history.all { it.text.isNotBlank() }) {
+            "Conversation history must contain non-empty messages."
+        }
         val model = settingsRepository.getSettings().chatModel
-        request(model, prompt, includeImage = false).text
+        request(model, history, includeImage = false).text
             ?: throw IOException("The AI provider returned no text.")
     }
 
     suspend fun generateImage(prompt: String): GeneratedImage = withContext(Dispatchers.IO) {
         require(prompt.isNotBlank()) { "Prompt must not be blank." }
         val model = settingsRepository.getSettings().imageModel
-        request(model, prompt, includeImage = true).image
+        request(model, listOf(GeminiMessage("user", prompt)), includeImage = true).image
             ?: throw IOException("The AI provider returned no image.")
     }
 
-    private suspend fun request(model: String, prompt: String, includeImage: Boolean): ParsedResponse {
+    private suspend fun request(
+        model: String,
+        messages: List<GeminiMessage>,
+        includeImage: Boolean
+    ): ParsedResponse {
         require(model.matches(Regex("[A-Za-z0-9._-]{1,100}"))) { "Invalid model identifier." }
         val apiKey = settingsRepository.getApiKey()?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("Add your Gemini API key in Settings first.")
 
-        val contents = JSONArray().put(
-            JSONObject().put("role", "user")
-                .put("parts", JSONArray().put(JSONObject().put("text", prompt)))
-        )
+        val contents = JSONArray()
+        messages.forEach { message ->
+            val role = if (message.role == "assistant" || message.role == "model") "model" else "user"
+            contents.put(
+                JSONObject().put("role", role)
+                    .put("parts", JSONArray().put(JSONObject().put("text", message.text)))
+            )
+        }
+
         val generationConfig = JSONObject()
         if (includeImage) {
             generationConfig.put("responseModalities", JSONArray().put("TEXT").put("IMAGE"))
