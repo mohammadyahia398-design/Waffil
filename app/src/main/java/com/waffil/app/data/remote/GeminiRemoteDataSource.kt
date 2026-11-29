@@ -1,9 +1,9 @@
 package com.waffil.app.data.remote
 
+import com.waffil.app.data.provider.AiProvider
 import com.waffil.app.data.settings.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -24,8 +24,10 @@ class GeminiRemoteDataSource(
         .writeTimeout(30, TimeUnit.SECONDS)
         .callTimeout(150, TimeUnit.SECONDS)
         .build()
-) {
-    suspend fun generateText(history: List<GeminiMessage>): String = withContext(Dispatchers.IO) {
+) : AiProvider {
+    override val providerId: String = "gemini"
+
+    override suspend fun generateText(history: List<GeminiMessage>): String = withContext(Dispatchers.IO) {
         require(history.isNotEmpty() && history.all { it.text.isNotBlank() }) {
             "Conversation history must contain non-empty messages."
         }
@@ -34,7 +36,7 @@ class GeminiRemoteDataSource(
             ?: throw IOException("The AI provider returned no text.")
     }
 
-    suspend fun generateImage(prompt: String): GeneratedImage = withContext(Dispatchers.IO) {
+    override suspend fun generateImage(prompt: String): GeneratedImage = withContext(Dispatchers.IO) {
         require(prompt.isNotBlank()) { "Prompt must not be blank." }
         val model = settingsRepository.getSettings().imageModel
         request(model, listOf(GeminiMessage("user", prompt)), includeImage = true).image
@@ -68,11 +70,11 @@ class GeminiRemoteDataSource(
             .put("generationConfig", generationConfig)
 
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
-            .toHttpUrl().newBuilder().addQueryParameter("key", apiKey).build()
         val request = Request.Builder()
             .url(url)
             .post(bodyJson.toString().toRequestBody(JSON_MEDIA_TYPE))
             .header("Content-Type", "application/json")
+            .header("x-goog-api-key", apiKey)
             .build()
 
         client.newCall(request).execute().use { response ->
