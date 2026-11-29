@@ -77,6 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.waffil.app.data.db.ComicType
 import com.waffil.app.data.db.MangaWithStats
+import com.waffil.app.ui.theme.Brand
 import com.waffil.app.ui.theme.Canvas
 import com.waffil.app.ui.theme.Green
 import com.waffil.app.ui.theme.Ink
@@ -291,7 +292,7 @@ private fun CategoryChips(state: LibraryState, onSelect: (CategoryFilter) -> Uni
 
 @Composable
 private fun Hero(count: Int, onAddFiles: () -> Unit, onAddFolder: () -> Unit) {
-    Surface(color = Green, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = Brand, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(22.dp)) {
             Text("Stories,\nkept close.", color = Color.White, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
@@ -300,7 +301,7 @@ private fun Hero(count: Int, onAddFiles: () -> Unit, onAddFolder: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick = onAddFolder,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Green),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Brand),
                     shape = RoundedCornerShape(14.dp),
                 ) {
                     Icon(Icons.Outlined.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -337,7 +338,7 @@ private fun MangaTile(item: MangaWithStats, onOpen: () -> Unit, onAction: (Libra
             }
             Row(Modifier.align(Alignment.TopStart).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (item.unreadCount > 0) {
-                    Surface(color = Green, shape = RoundedCornerShape(6.dp)) {
+                    Surface(color = Brand, shape = RoundedCornerShape(6.dp)) {
                         Text("${item.unreadCount}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                     }
                 }

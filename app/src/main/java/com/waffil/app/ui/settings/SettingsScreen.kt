@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.waffil.app.data.db.ReaderMode
+import com.waffil.app.data.settings.ThemeMode
 import com.waffil.app.ui.theme.Canvas
 import com.waffil.app.ui.theme.Green
 import com.waffil.app.ui.theme.Ink
@@ -81,6 +83,18 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Green)
+
+            SectionTitle("Appearance")
+            Text("Theme", color = Ink, fontSize = 14.sp)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeMode.entries.forEach { theme ->
+                    FilterChip(
+                        selected = state.settings.theme == theme,
+                        onClick = { viewModel.onAction(SettingsAction.SetTheme(theme)) },
+                        label = { Text(theme.label) },
+                    )
+                }
+            }
 
             SectionTitle("Reading")
             Text("Default mode for new titles", color = Ink, fontSize = 14.sp)

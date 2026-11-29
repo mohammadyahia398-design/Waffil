@@ -14,9 +14,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
+enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark"), AMOLED("AMOLED") }
+
 data class Settings(
     val defaultReaderMode: ReaderMode = ReaderMode.PAGED_RTL,
     val keepScreenOn: Boolean = true,
+    val theme: ThemeMode = ThemeMode.SYSTEM,
 )
 
 private val Context.settingsStore by preferencesDataStore(name = "waffil_settings")
@@ -24,6 +27,7 @@ private val Context.settingsStore by preferencesDataStore(name = "waffil_setting
 class SettingsRepository(private val context: Context) {
     private val modeKey = stringPreferencesKey("default_reader_mode")
     private val keepOnKey = booleanPreferencesKey("keep_screen_on")
+    private val themeKey = stringPreferencesKey("theme")
 
     val settings: Flow<Settings> = context.settingsStore.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
@@ -39,8 +43,13 @@ class SettingsRepository(private val context: Context) {
         context.settingsStore.edit { it[keepOnKey] = enabled }
     }
 
+    suspend fun setTheme(theme: ThemeMode) {
+        context.settingsStore.edit { it[themeKey] = theme.name }
+    }
+
     private fun Preferences.toSettings() = Settings(
         defaultReaderMode = ReaderMode.entries.firstOrNull { it.name == this[modeKey] } ?: ReaderMode.PAGED_RTL,
         keepScreenOn = this[keepOnKey] ?: true,
+        theme = ThemeMode.entries.firstOrNull { it.name == this[themeKey] } ?: ThemeMode.SYSTEM,
     )
 }

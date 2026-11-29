@@ -14,7 +14,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
@@ -67,4 +70,73 @@ fun ZoomableBox(onTap: (Float) -> Unit, content: @Composable () -> Unit) {
             }
             .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offsetX, translationY = offsetY)
     ) { content() }
+}
+
+private const val WEBTOON_MAX_SCALE = 3f
+private const val WEBTOON_DOUBLE_TAP_SCALE = 2f
+
+/**
+ * Zoom for the vertical webtoon strip. Two fingers pinch and pan; one finger keeps scrolling
+ * the list (and pans sideways while zoomed). Double-tap zooms on the tapped point or resets.
+ * Scaling starts from the top edge so the start of a chapter stays reachable.
+ */
+@Composable
+fun WebtoonZoomBox(onTap: () -> Unit, content: @Composable () -> Unit) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offsetX by remember { mutableFloatStateOf(0f) }
+    var offsetY by remember { mutableFloatStateOf(0f) }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .onSizeChanged { size = it }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { onTap() },
+                    onDoubleTap = { tap ->
+                        if (scale > 1f) {
+                            scale = 1f; offsetX = 0f; offsetY = 0f
+                        } else {
+                            scale = WEBTOON_DOUBLE_TAP_SCALE
+                            offsetX = centerFocusOffset(tap.x, scale, size.width.toFloat())
+                            offsetY = topFocusOffset(tap.y, scale, size.height.toFloat())
+                        }
+                    },
+                )
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    do {
+                        // Initial pass: runs before the list, so a pinch never turns into a scroll.
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val pan = event.calculatePan()
+                        if (event.changes.size > 1) {
+                            scale = (scale * event.calculateZoom()).coerceIn(1f, WEBTOON_MAX_SCALE)
+                            offsetX = clampPan(offsetX + pan.x, scale, size.width.toFloat())
+                            offsetY = clampTopPan(offsetY + pan.y, scale, size.height.toFloat())
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        } else if (scale > 1f) {
+                            // Sideways pan only; the list still receives the drag and scrolls vertically.
+                            offsetX = clampPan(offsetX + pan.x, scale, size.width.toFloat())
+                        }
+                        if (scale <= 1f) { offsetX = 0f; offsetY = 0f }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = offsetX
+                    translationY = offsetY
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                }
+        ) { content() }
+    }
 }

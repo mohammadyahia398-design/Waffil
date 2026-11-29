@@ -9,6 +9,7 @@ import com.waffil.app.data.db.ReaderMode
 import com.waffil.app.data.repository.LibraryRepository
 import com.waffil.app.data.settings.Settings
 import com.waffil.app.data.settings.SettingsRepository
+import com.waffil.app.data.settings.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +27,7 @@ data class SettingsState(
 sealed interface SettingsAction {
     data class SetDefaultMode(val mode: ReaderMode) : SettingsAction
     data class SetKeepScreenOn(val enabled: Boolean) : SettingsAction
+    data class SetTheme(val theme: ThemeMode) : SettingsAction
     data class ExportBackup(val target: Uri) : SettingsAction
     data class RestoreBackup(val source: Uri) : SettingsAction
     data object ClearCache : SettingsAction
@@ -59,6 +61,7 @@ class SettingsViewModel(
         when (action) {
             is SettingsAction.SetDefaultMode -> launchIo { settingsRepository.setDefaultReaderMode(action.mode) }
             is SettingsAction.SetKeepScreenOn -> launchIo { settingsRepository.setKeepScreenOn(action.enabled) }
+            is SettingsAction.SetTheme -> launchIo { settingsRepository.setTheme(action.theme) }
             is SettingsAction.ExportBackup -> runBusy("Backup failed") {
                 backupRepository.export(action.target).onSuccess { n -> report("Backed up $n titles") }
             }

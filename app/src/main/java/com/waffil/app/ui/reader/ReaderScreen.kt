@@ -2,9 +2,7 @@ package com.waffil.app.ui.reader
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -146,17 +144,13 @@ private fun ReaderContent(state: ReaderState, onAction: (ReaderAction) -> Unit, 
         TapAction.TOGGLE_MENU -> onAction(ReaderAction.ToggleChrome)
     }
 
-    Box(
-        Modifier.fillMaxSize().then(
-            if (webtoon) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                onAction(ReaderAction.ToggleChrome)
-            } else Modifier
-        )
-    ) {
+    Box(Modifier.fillMaxSize()) {
         if (webtoon) {
-            LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                items(state.pageCount, key = { it }) { PageImage(source, it, widthPx, fit = false) }
-                item(key = "end") { ChapterEnd(state, onAction, onBack, Modifier.fillMaxWidth().height(320.dp)) }
+            WebtoonZoomBox(onTap = { onAction(ReaderAction.ToggleChrome) }) {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                    items(state.pageCount, key = { it }) { PageImage(source, it, widthPx, fit = false) }
+                    item(key = "end") { ChapterEnd(state, onAction, onBack, Modifier.fillMaxWidth().height(320.dp)) }
+                }
             }
         } else {
             HorizontalPager(
