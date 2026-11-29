@@ -119,11 +119,6 @@ replace_once(
     """        // Waffil privacy hardening: HTTP logging is disabled because secrets can occur in URLs too.
 """
 )
-replace_once(
-    "core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkPreferences.kt",
-    '        "verbose_logging",' + nl + '        isDebugBuild,',
-    '        "verbose_logging",' + nl + '        false,'
-)
 # Remove the now-unused logging preferences and their debug-build injection.
 replace_once(
     "core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkPreferences.kt",
@@ -134,7 +129,7 @@ replace_once(
 
     val verboseLogging: Preference<Boolean> = preferenceStore.getBoolean(
         "verbose_logging",
-        false,
+        isDebugBuild,
     )
 
 """,
