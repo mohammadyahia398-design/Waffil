@@ -78,7 +78,9 @@ class CivitaiImageProvider(
         var workflow = response.use {
             if (!it.isSuccessful && it.code != 202) {
                 when (it.code) {
-                    401, 403 -> rotation.reportFailure(selected, ProviderFailure.INVALID_CREDENTIAL)
+                    401 -> rotation.reportFailure(selected, ProviderFailure.INVALID_CREDENTIAL)
+                    403 -> rotation.reportFailure(selected, ProviderFailure.CONTENT_POLICY_OR_ACCOUNT_RESTRICTION)
+                    402 -> rotation.reportFailure(selected, ProviderFailure.QUOTA_OR_BILLING)
                     429 -> rotation.reportFailure(
                         selected,
                         ProviderFailure.RATE_LIMITED,
