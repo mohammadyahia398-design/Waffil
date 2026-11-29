@@ -4,9 +4,10 @@ import com.waffil.app.data.local.dao.ConversationDao
 import com.waffil.app.data.local.dao.MessageDao
 import com.waffil.app.data.local.entity.ConversationEntity
 import com.waffil.app.data.local.entity.MessageEntity
+import com.waffil.app.data.provider.ChatProvider
+import com.waffil.app.data.provider.ImageGenerationProvider
 import com.waffil.app.data.remote.GeneratedImage
 import com.waffil.app.data.remote.GeminiMessage
-import com.waffil.app.data.remote.GeminiRemoteDataSource
 import kotlinx.coroutines.flow.first
 import java.util.UUID
 
@@ -21,7 +22,7 @@ interface ImageGenerationRepository {
 class GeminiChatRepository(
     private val conversationDao: ConversationDao,
     private val messageDao: MessageDao,
-    private val remoteDataSource: GeminiRemoteDataSource
+    private val remoteDataSource: ChatProvider
 ) : ChatRepository {
     override suspend fun sendMessage(conversationId: String, prompt: String): String {
         require(prompt.isNotBlank()) { "Message must not be blank." }
@@ -76,7 +77,7 @@ class GeminiChatRepository(
 }
 
 class GeminiImageGenerationRepository(
-    private val remoteDataSource: GeminiRemoteDataSource
+    private val remoteDataSource: ImageGenerationProvider
 ) : ImageGenerationRepository {
     override suspend fun generate(prompt: String): GeneratedImage =
         remoteDataSource.generateImage(prompt)
