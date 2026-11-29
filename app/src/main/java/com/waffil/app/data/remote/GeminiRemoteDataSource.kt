@@ -1,5 +1,8 @@
 package com.waffil.app.data.remote
 
+import com.waffil.app.core.security.ApiKeyRotationManager
+import com.waffil.app.core.security.ProviderCredentialVault
+import com.waffil.app.core.security.ProviderFailure
 import com.waffil.app.data.provider.AiProvider
 import com.waffil.app.data.settings.SettingsRepository
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +21,8 @@ data class GeneratedImage(val mimeType: String, val bytes: ByteArray, val accomp
 
 class GeminiRemoteDataSource(
     private val settingsRepository: SettingsRepository,
+    private val credentialVault: ProviderCredentialVault,
+    private val keyRotationManager: ApiKeyRotationManager,
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
@@ -49,8 +54,22 @@ class GeminiRemoteDataSource(
         includeImage: Boolean
     ): ParsedResponse {
         require(model.matches(Regex("[A-Za-z0-9._-]{1,100}"))) { "Invalid model identifier." }
-        val apiKey = settingsRepository.getApiKey()?.takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("Add your Gemini API key in Settings first.")
+
+        val registeredCredentials = credentialVault.list(providerId)
+        val selectedCredential = if (registeredCredentials.isEmpty()) {
+            null // Backward compatibility with the original single Gemini key.
+        } else {
+            keyRotationManager.acquire(providerId)
+                ?: throw IOException("Gemini credentials are cooling down or unavailable.")
+        }
+        val apiKey = selectedCredential?.let { credential ->
+            credentialVault.read(providerId, credential.credentialId)
+                ?: run {
+                    keyRotationManager.reportFailure(credential, ProviderFailure.INVALID_CREDENTIAL)
+                    throw IOException("A registered Gemini credential is missing from secure storage.")
+                }
+        } ?: settingsRepository.getApiKey()?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Add an authorized Gemini API key in Settings first.")
 
         val contents = JSONArray()
         messages.forEach { message ->
@@ -77,12 +96,37 @@ class GeminiRemoteDataSource(
             .header("x-goog-api-key", apiKey)
             .build()
 
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("Gemini request failed with HTTP ${response.code}.")
+        val response = try {
+            client.newCall(request).execute()
+        } catch (error: IOException) {
+            selectedCredential?.let {
+                keyRotationManager.reportFailure(it, ProviderFailure.NETWORK_ERROR)
             }
-            val responseBody = response.body?.string()
+            throw error
+        }
+        response.use {
+            if (!it.isSuccessful) {
+                when {
+                    it.code == 401 -> selectedCredential?.let { credential ->
+                        keyRotationManager.reportFailure(credential, ProviderFailure.INVALID_CREDENTIAL)
+                    }
+                    it.code == 429 -> selectedCredential?.let { credential ->
+                        val retryAfter = it.header("Retry-After")?.toLongOrNull()?.times(1_000L)
+                        keyRotationManager.reportFailure(
+                            credential,
+                            ProviderFailure.RATE_LIMITED,
+                            retryAfter
+                        )
+                    }
+                    it.code in 500..599 -> selectedCredential?.let { credential ->
+                        keyRotationManager.reportFailure(credential, ProviderFailure.TRANSIENT_SERVER_ERROR)
+                    }
+                }
+                throw IOException("Gemini request failed with HTTP ${it.code}.")
+            }
+            val responseBody = it.body?.string()
                 ?: throw IOException("Gemini returned an empty response.")
+            selectedCredential?.let { credential -> keyRotationManager.reportSuccess(credential) }
             return parseResponse(JSONObject(responseBody))
         }
     }
