@@ -25,7 +25,7 @@ jobs:
       - name: Check out Waffil scripts without persisting credentials
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: security/hardening
+          ref: ${{ github.ref }}
           fetch-depth: 1
           persist-credentials: false
 
@@ -97,7 +97,7 @@ jobs:
       - name: Check out Waffil hardening scripts
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: security/hardening
+          ref: ${{ github.ref }}
           fetch-depth: 1
           persist-credentials: false
 
