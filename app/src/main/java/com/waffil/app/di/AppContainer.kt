@@ -57,7 +57,7 @@ class AppContainer(context: Context) {
         vault = providerCredentialVault,
         rotation = apiKeyRotationManager
     )
-    private val comfyUiProvider = ComfyUiImageProvider(settingsRepository)
+    private val comfyUiProvider = ComfyUiImageProvider(settingsRepository, providerCredentialVault)
 
     val providerRegistry = ProviderRegistry(
         chatProviders = listOf<ChatProvider>(geminiProvider, openRouterProvider),
