@@ -20,6 +20,7 @@ data class WaffilSettings(
     val chatProviderId: String = "gemini",
     val imageProviderId: String = "gemini",
     val openRouterModel: String = "meta-llama/llama-3.3-70b-instruct",
+    val civitaiChatModel: String = "openai/gpt-oss-120b",
     val civitaiModelAir: String = "urn:air:sdxl:checkpoint:civitai:101055@128078",
     val comfyUiBaseUrl: String = "",
     val comfyUiWorkflowJson: String = "{}",
@@ -43,6 +44,7 @@ interface SettingsRepository {
     suspend fun updateChatProvider(providerId: String)
     suspend fun updateImageProvider(providerId: String)
     suspend fun updateOpenRouterModel(model: String)
+    suspend fun updateCivitaiChatModel(model: String)
     suspend fun updateCivitaiModelAir(modelAir: String)
     suspend fun updateComfyUiBaseUrl(url: String)
     suspend fun updateComfyUiWorkflow(json: String, positivePromptNode: String)
@@ -63,6 +65,7 @@ class SettingsRepositoryImpl(
             chatProviderId = preferences[CHAT_PROVIDER] ?: "gemini",
             imageProviderId = preferences[IMAGE_PROVIDER] ?: "gemini",
             openRouterModel = preferences[OPENROUTER_MODEL] ?: DEFAULT_OPENROUTER_MODEL,
+            civitaiChatModel = preferences[CIVITAI_CHAT_MODEL] ?: DEFAULT_CIVITAI_CHAT_MODEL,
             civitaiModelAir = preferences[CIVITAI_MODEL] ?: DEFAULT_CIVITAI_MODEL,
             comfyUiBaseUrl = preferences[COMFY_URL] ?: "",
             comfyUiWorkflowJson = preferences[COMFY_WORKFLOW] ?: "{}",
@@ -109,6 +112,11 @@ class SettingsRepositoryImpl(
     override suspend fun updateOpenRouterModel(model: String) {
         require(model.matches(OPENROUTER_MODEL_PATTERN)) { "Invalid OpenRouter model slug." }
         dataStore.edit { it[OPENROUTER_MODEL] = model }
+    }
+
+    override suspend fun updateCivitaiChatModel(model: String) {
+        require(model.matches(OPENROUTER_MODEL_PATTERN)) { "Invalid Civitai chat model identifier." }
+        dataStore.edit { it[CIVITAI_CHAT_MODEL] = model }
     }
 
     override suspend fun updateCivitaiModelAir(modelAir: String) {
@@ -161,6 +169,7 @@ class SettingsRepositoryImpl(
         val IMAGE_PROVIDER = stringPreferencesKey("image_provider")
         val OPENROUTER_MODEL = stringPreferencesKey("openrouter_model")
         val CIVITAI_MODEL = stringPreferencesKey("civitai_model_air")
+        val CIVITAI_CHAT_MODEL = stringPreferencesKey("civitai_chat_model")
         val COMFY_URL = stringPreferencesKey("comfyui_base_url")
         val COMFY_WORKFLOW = stringPreferencesKey("comfyui_workflow_json")
         val COMFY_POSITIVE_NODE = stringPreferencesKey("comfyui_positive_prompt_node")
@@ -172,11 +181,12 @@ class SettingsRepositoryImpl(
         val CHARACTER_MEMORY = stringPreferencesKey("roleplay_character_memory")
         val MODEL_PATTERN = Regex("[A-Za-z0-9._-]{1,100}")
         val OPENROUTER_MODEL_PATTERN = Regex("[A-Za-z0-9._-]+/[A-Za-z0-9._:-]+")
-        val CHAT_PROVIDERS = setOf("gemini", "openrouter")
+        val CHAT_PROVIDERS = setOf("gemini", "openrouter", "civitai")
         val IMAGE_PROVIDERS = setOf("gemini", "civitai", "comfyui")
         const val DEFAULT_CHAT_MODEL = "gemini-2.5-flash"
         const val DEFAULT_IMAGE_MODEL = "gemini-3.1-flash-image"
         const val DEFAULT_OPENROUTER_MODEL = "meta-llama/llama-3.3-70b-instruct"
+        const val DEFAULT_CIVITAI_CHAT_MODEL = "openai/gpt-oss-120b"
         const val DEFAULT_CIVITAI_MODEL = "urn:air:sdxl:checkpoint:civitai:101055@128078"
     }
 }
