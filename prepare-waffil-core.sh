@@ -187,6 +187,26 @@ private const val MAX_ARCHIVE_ENTRY_BYTES = 128L * 1024 * 1024
 private const val MAX_ARCHIVE_TOTAL_BYTES = 512L * 1024 * 1024
 """)
 
+# Fix InputStream contract and respect caller-provided offset/length in archive reads.
+replace_once(
+    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
+    """    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        val buffer = ByteBuffer.wrap(b, off, len)
+        read(buffer)
+        return if (buffer.hasRemaining()) buffer.remaining() else -1
+    }
+""",
+    """    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (off < 0 || len < 0 || len > b.size - off) throw IndexOutOfBoundsException()
+        if (len == 0) return 0
+        val buffer = ByteBuffer.wrap(b, off, len).slice()
+        read(buffer)
+        val count = buffer.remaining()
+        return if (count > 0) count else -1
+    }
+"""
+)
+
 # Apache-2.0 section 4(b): clearly mark each modified upstream source file.
 modified = [
     "core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkHelper.kt",
