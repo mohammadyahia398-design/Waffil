@@ -150,16 +150,17 @@ replace_once(
     "class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {" + nl +
     "    private val readBudget = ArchiveReadBudget()" + nl
 )
-replace_once(
-    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveReader.kt",
-    "ArchiveInputStream(address, size)",
-    "ArchiveInputStream(address, size, readBudget)"
-)
-# The replacement above is intentionally global for the two constructor call sites.
+p = root / "core/archive/src/main/kotlin/mihon/core/archive/ArchiveReader.kt"
+c = p.read_text()
+old_call = "ArchiveInputStream(address, size)"
+if c.count(old_call) != 2:
+    raise SystemExit("Expected two ArchiveInputStream construction sites")
+p.write_text(c.replace(old_call, "ArchiveInputStream(address, size, readBudget)"))
 replace_once(
     "core/archive/src/main/kotlin/mihon/core/archive/ArchiveReader.kt",
     "private const val MAX_ARCHIVE_INPUT_BYTES = 256L * 1024 * 1024" + nl,
     """private const val MAX_ARCHIVE_INPUT_BYTES = 256L * 1024 * 1024
+internal const val MAX_ARCHIVE_TOTAL_BYTES = 512L * 1024 * 1024
 
 internal class ArchiveReadBudget {
     private var totalBytesRead = 0L
@@ -232,7 +233,6 @@ replace_once(
 p = root / "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt"
 p.write_text(p.read_text() + nl + """private const val MAX_ARCHIVE_ENTRIES = 20_000
 private const val MAX_ARCHIVE_ENTRY_BYTES = 128L * 1024 * 1024
-private const val MAX_ARCHIVE_TOTAL_BYTES = 512L * 1024 * 1024
 """)
 
 # Fix InputStream contract and respect caller-provided offset/length in archive reads.
