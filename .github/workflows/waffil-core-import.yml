@@ -1,26 +1,33 @@
-name: Waffil Core Import (Verified)
+name: Waffil Core Import (Hardened)
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: waffil-core-import-main
+  group: waffil-core-import
   cancel-in-progress: false
 
+env:
+  MIHON_REPOSITORY: https://github.com/mihonapp/mihon.git
+  MIHON_COMMIT: f8e30a86086020aaee1e89a9d015373b1a4ff026
+
 jobs:
-  import-core:
-    name: Verify and import Mihon engine
-    runs-on: ubuntu-26.04
+  verify-core:
+    name: Build and test pinned Mihon engine (no write token)
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
+    permissions:
+      contents: read
     steps:
-      - name: Check out Waffil importer
+      - name: Check out Waffil scripts without persisting credentials
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: main
+          ref: security/hardening
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Set up Java 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
@@ -28,155 +35,24 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Verify Java selected by the runner
+      - name: Verify pinned upstream commit
         shell: bash
         run: |
           set -euo pipefail
-          echo "JAVA_HOME=$JAVA_HOME"
-          command -v java
-          java -version
-          test "$(java -XshowSettings:properties -version 2>&1 | awk -F'= ' '/java.specification.version/ {print $2; exit}')" = "21"
+          git init mihon-source
+          git -C mihon-source remote add origin "$MIHON_REPOSITORY"
+          git -C mihon-source fetch --depth 1 origin "$MIHON_COMMIT"
+          git -C mihon-source checkout --detach FETCH_HEAD
+          test "$(git -C mihon-source rev-parse HEAD)" = "$MIHON_COMMIT"
 
-      - name: Capture expected Waffil main revision
-        id: expected
-        shell: bash
-        env:
-          EXPECTED_MAIN_SHA: ${{ github.sha }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          remote_sha="$(git ls-remote "https://github.com/${REPOSITORY}.git" refs/heads/main | awk '{print $1}')"
-          if [[ "$remote_sha" != "$EXPECTED_MAIN_SHA" ]]; then
-            echo "::error::Waffil main changed before this workflow started. Expected $EXPECTED_MAIN_SHA, found $remote_sha."
-            exit 1
-          fi
-          echo "sha=$remote_sha" >> "$GITHUB_OUTPUT"
-
-      - name: Clone Mihon upstream
+      - name: Apply Waffil filtering and security patches
         shell: bash
         run: |
           set -euo pipefail
-          git clone --depth 1 --single-branch --branch main https://github.com/mihonapp/mihon.git source
-          test -f source/LICENSE
-          test -f source/gradlew
-          test -f source/settings.gradle.kts
-          test -f source/gradle/mihon.versions.toml
-          test -f source/gradle/libs.versions.toml
+          ./prepare-waffil-core.sh "$GITHUB_WORKSPACE/mihon-source"
 
-      - name: Keep engine modules and Waffil workflow
-        shell: bash
-        working-directory: source
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/waffil-workflow
-          cp "$GITHUB_WORKSPACE/.github/workflows/waffil-core-import.yml" /tmp/waffil-workflow/waffil-core-import.yml
-
-          git rm -r --ignore-unmatch \
-            app baseline-profile presentation-core presentation-widget icons \
-            core/navigation telemetry fastlane .github
-
-          # Preserve Mihon's original plugin management and both version catalogs.
-          # Only remove application/presentation modules from the include list.
-          sed -i -E '/^include\(":(app|baseline-profile|core:navigation|icons:.*|presentation-core|presentation-widget|telemetry)"\)$/d' settings.gradle.kts
-          sed -i 's/^rootProject.name = "Mihon"$/rootProject.name = "Waffil-Core"/' settings.gradle.kts
-
-          # Drop application-only root plugins; selected library modules resolve their own plugins.
-          cat > build.gradle.kts <<'EOF'
-          buildscript {
-              dependencies {
-                  classpath(libs.kotlin.gradle)
-              }
-          }
-
-          plugins {
-              // Keep upstream plugin versions available to the retained engine modules.
-              // Application-only plugins remain intentionally excluded.
-              alias(libs.plugins.android.library) apply false
-              alias(libs.plugins.android.kmp.library) apply false
-              alias(libs.plugins.kotlin.serialization) apply false
-              alias(libs.plugins.metro) apply false
-              alias(libs.plugins.moko.resources) apply false
-              alias(libs.plugins.sqldelight) apply false
-
-              alias(mihonx.plugins.spotless)
-          }
-
-          val buildLogic: IncludedBuild = gradle.includedBuild("build-logic")
-          tasks {
-              listOf("clean", "spotlessApply", "spotlessCheck").forEach { task ->
-                  named(task) {
-                      dependsOn(buildLogic.task(":$task"))
-                  }
-              }
-          }
-          EOF
-
-          # Fail early if the filtered Gradle project graph is incomplete or contains UI modules.
-          expected_modules=(
-            "core-metadata"
-            "core:archive"
-            "core:common"
-            "core:metro"
-            "data"
-            "domain"
-            "i18n"
-            "source-api"
-            "source-local"
-          )
-          for module in "${expected_modules[@]}"; do
-            grep -Fxq "include(\":${module}\")" settings.gradle.kts || {
-              echo "::error::Required Gradle module is missing from settings.gradle.kts: ${module}"
-              exit 1
-            }
-            module_path="${module//:/\/}"
-            test -f "${module_path}/build.gradle.kts" || {
-              echo "::error::Build file is missing for required module: ${module}"
-              exit 1
-            }
-          done
-          if grep -Eq '^include\(":(app|baseline-profile|core:navigation|icons:|presentation-core|presentation-widget|telemetry)' settings.gradle.kts; then
-            echo "::error::An excluded Mihon app or presentation module remains included."
-            exit 1
-          fi
-          grep -Fxq 'rootProject.name = "Waffil-Core"' settings.gradle.kts
-          test -f gradle/mihon.versions.toml
-          test -f gradle/libs.versions.toml
-          test -f .editorconfig
-          test -f gradle/build-logic/gradle.properties
-
-          mkdir -p .github/workflows
-          cp /tmp/waffil-workflow/waffil-core-import.yml .github/workflows/waffil-core-import.yml
-
-          cat > README.md <<'EOF'
-          # Waffil Core
-
-          Waffil is a personal Android manga and manhwa reader. This repository contains
-          the non-UI engine modules imported from Mihon; Waffil will use its own application
-          shell and Jetpack Compose interface.
-
-          ## Included engine modules
-
-          - core/common, core/archive, core/metro
-          - core-metadata
-          - domain and data
-          - i18n
-          - source-api and source-local
-
-          Mihon's application and presentation modules are intentionally excluded.
-
-          ## Upstream and license
-
-          This project is derived from https://github.com/mihonapp/mihon.
-          Mihon's original LICENSE and source notices are retained. Mihon is licensed
-          under Apache-2.0; see LICENSE for the full terms.
-          EOF
-
-          chmod +x gradlew
-          git add -A
-          git diff --cached --check
-
-      - name: Confirm Gradle is running on Java 21
-        working-directory: source
+      - name: Verify Java 21
+        working-directory: mihon-source
         shell: bash
         run: |
           set -euo pipefail
@@ -184,58 +60,77 @@ jobs:
           ./gradlew --no-daemon --version 2>&1 | tee /tmp/waffil-gradle-version.txt
           grep -Eq 'Launcher JVM:[[:space:]]*21([.]|$)' /tmp/waffil-gradle-version.txt
 
-      - name: Build all selected engine modules
-        working-directory: source
+      - name: Build all retained engine modules
+        working-directory: mihon-source
         shell: bash
         run: |
           set -euo pipefail
           ./gradlew --no-daemon --stacktrace \
-            :core:common:assemble \
-            :core:archive:assemble \
-            :core:metro:assemble \
-            :core-metadata:assemble \
-            :domain:assemble \
-            :data:assemble \
-            :i18n:assemble \
-            :source-api:assemble \
-            :source-local:assemble
+            :core:common:assemble :core:archive:assemble :core:metro:assemble \
+            :core-metadata:assemble :domain:assemble :data:assemble \
+            :i18n:assemble :source-api:assemble :source-local:assemble
 
-      - name: Commit verified engine tree on top of Waffil main
-        working-directory: source
+      - name: Run upstream unit-test suites
+        working-directory: mihon-source
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXPECTED_MAIN_SHA: ${{ steps.expected.outputs.sha }}
         run: |
           set -euo pipefail
+          ./gradlew --no-daemon --stacktrace \
+            :core:common:testDebugUnitTest \
+            :domain:testDebugUnitTest
 
-          # Fetch the exact Waffil main commit so the import is a normal fast-forward.
-          git fetch --no-tags "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main
-          actual_main_sha="$(git rev-parse FETCH_HEAD)"
-          if [[ "$actual_main_sha" != "$EXPECTED_MAIN_SHA" ]]; then
-            echo "::error::Waffil main changed during the build. Refusing to overwrite it."
-            exit 1
-          fi
+      - name: Check formatting
+        working-directory: mihon-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon spotlessCheck
 
-          # The existing Waffil workflow must remain byte-for-byte unchanged.
-          # This prevents the import commit from requiring workflow-file write permission.
-          original_workflow_blob="$(git rev-parse "${actual_main_sha}:.github/workflows/waffil-core-import.yml")"
-          candidate_workflow_blob="$(git hash-object .github/workflows/waffil-core-import.yml)"
-          if [[ "$original_workflow_blob" != "$candidate_workflow_blob" ]]; then
-            echo "::error::The Waffil import workflow changed during preparation. Refusing to push."
-            exit 1
-          fi
+  publish-core:
+    name: Import exact verified source (no Gradle execution)
+    needs: verify-core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Check out Waffil hardening scripts
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: security/hardening
+          fetch-depth: 1
+          persist-credentials: false
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Prepare pinned Mihon source without executing it
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init mihon-source
+          git -C mihon-source remote add origin "$MIHON_REPOSITORY"
+          git -C mihon-source fetch --depth 1 origin "$MIHON_COMMIT"
+          git -C mihon-source checkout --detach FETCH_HEAD
+          test "$(git -C mihon-source rev-parse HEAD)" = "$MIHON_COMMIT"
+          ./prepare-waffil-core.sh "$GITHUB_WORKSPACE/mihon-source"
+
+      - name: Overlay prepared engine tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          rsync -a --delete --exclude='.git' mihon-source/ ./
+          test -f .github/workflows/waffil-core-import.yml
+          test -f prepare-waffil-core.sh
+          test -f WAFFIL_SECURITY_NOTES.md
+          test -f LICENSE
+          git diff --check
           git add -A
           git diff --cached --check
 
-          # Parent the import commit to Waffil main, not Mihon's history.
-          # This keeps Waffil's existing workflow file unchanged in the commit diff,
-          # avoiding the GitHub App 'workflows' permission rejection.
-          tree_sha="$(git write-tree)"
-          new_commit="$(printf '%s\\n' "Import verified Mihon engine as Waffil Core" | git commit-tree "$tree_sha" -p "$actual_main_sha")"
-
-          # Normal fast-forward push: never force-update main.
-          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$new_commit:refs/heads/main"
+      - name: Push with isolated write token
+        shell: bash
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git push "https://x-access-token:\${GH_TOKEN}@github.com/\${GITHUB_REPOSITORY}.git" HEAD:refs/heads/main
