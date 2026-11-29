@@ -182,13 +182,6 @@ replace_once(
 )
 replace_once(
     "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
-    "        totalBytesRead += count" + nl +
-    "        if (entryBytesRead > MAX_ARCHIVE_ENTRY_BYTES || totalBytesRead > MAX_ARCHIVE_TOTAL_BYTES) {",
-    "        readBudget.consume(count)" + nl +
-    "        if (entryBytesRead > MAX_ARCHIVE_ENTRY_BYTES) {"
-)
-replace_once(
-    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
     "import java.io.InputStream" + nl,
     "import java.io.InputStream" + nl + "import java.io.IOException" + nl
 )
@@ -206,8 +199,8 @@ replace_once(
         buffer.flip()
         val count = buffer.remaining().toLong()
         entryBytesRead += count
-        totalBytesRead += count
-        if (entryBytesRead > MAX_ARCHIVE_ENTRY_BYTES || totalBytesRead > MAX_ARCHIVE_TOTAL_BYTES) {
+        readBudget.consume(count)
+        if (entryBytesRead > MAX_ARCHIVE_ENTRY_BYTES) {
             throw IOException("Archive exceeds Waffil decompressed data limits")
         }
 """
