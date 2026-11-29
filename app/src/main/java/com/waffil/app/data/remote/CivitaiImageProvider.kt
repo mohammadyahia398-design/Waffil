@@ -7,6 +7,7 @@ import com.waffil.app.data.provider.ImageGenerationProvider
 import com.waffil.app.data.settings.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -44,7 +45,7 @@ class CivitaiImageProvider(
             ?: throw IOException("The selected Civitai token is missing from secure storage.")
 
         val step = JSONObject()
-            .put("$"+"type", "imageGen")
+            .put("\\$type", "imageGen")
             .put("input", JSONObject()
                 .put("engine", "sdcpp")
                 .put("ecosystem", "sdxl")
@@ -74,8 +75,8 @@ class CivitaiImageProvider(
         } catch (error: IOException) {
             throw IOException("Civitai submission outcome is unknown. Check your Civitai account before retrying to avoid duplicate charges.", error)
         }
-        val workflow = response.use {
-            if (!it.isSuccessful) {
+        var workflow = response.use {
+            if (!it.isSuccessful && it.code != 202) {
                 when (it.code) {
                     401, 403 -> rotation.reportFailure(selected, ProviderFailure.INVALID_CREDENTIAL)
                     429 -> rotation.reportFailure(
@@ -89,10 +90,25 @@ class CivitaiImageProvider(
             JSONObject(it.body?.string() ?: throw IOException("Civitai returned an empty workflow."))
         }
 
-        val status = workflow.optString("status")
+        val workflowId = workflow.optString("id")
+        if (workflowId.isBlank()) throw IOException("Civitai did not return a workflow ID.")
+        var status = workflow.optString("status")
+        val pollIntervals = longArrayOf(2_000L, 5_000L, 10_000L, 15_000L, 30_000L, 30_000L)
+        var poll = 0
+        while (status !in TERMINAL_STATUSES && poll < pollIntervals.size) {
+            delay(pollIntervals[poll++])
+            val pollRequest = Request.Builder()
+                .url("https://orchestration.civitai.com/v2/consumer/workflows/$workflowId")
+                .header("Authorization", "Bearer $token")
+                .get()
+                .build()
+            workflow = client.newCall(pollRequest).execute().use {
+                if (!it.isSuccessful) throw IOException("Civitai workflow status check failed with HTTP ${it.code}.")
+                JSONObject(it.body?.string() ?: throw IOException("Civitai returned an empty workflow status."))
+            }
+            status = workflow.optString("status")
+        }
         if (status != "succeeded") {
-            val workflowId = workflow.optString("id")
-            if (workflowId.isBlank()) throw IOException("Civitai workflow did not return an ID.")
             throw IOException("Civitai workflow status is $status. Workflow ID: $workflowId. Check the Civitai job before retrying.")
         }
         val steps = workflow.optJSONArray("steps") ?: throw IOException("Civitai workflow has no steps.")
@@ -119,5 +135,6 @@ class CivitaiImageProvider(
     private companion object {
         val JSON = "application/json; charset=utf-8".toMediaType()
         const val MAX_IMAGE_BYTES = 25 * 1024 * 1024
+        val TERMINAL_STATUSES = setOf("succeeded", "failed", "expired", "canceled")
     }
 }
