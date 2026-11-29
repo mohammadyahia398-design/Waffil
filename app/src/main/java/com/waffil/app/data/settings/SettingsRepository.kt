@@ -13,7 +13,17 @@ import kotlinx.coroutines.withContext
 
 private val Context.waffilSettingsDataStore by preferencesDataStore(name = "waffil_settings")
 
-data class WaffilSettings(val chatModel: String, val imageModel: String)
+data class WaffilSettings(
+    val chatModel: String,
+    val imageModel: String,
+    val chatProviderId: String = "gemini",
+    val imageProviderId: String = "gemini",
+    val openRouterModel: String = "meta-llama/llama-3.3-70b-instruct",
+    val civitaiModelAir: String = "urn:air:sdxl:checkpoint:civitai:101055@128078",
+    val comfyUiBaseUrl: String = "",
+    val comfyUiWorkflowJson: String = "{}",
+    val comfyUiPositivePromptNode: String = "6"
+)
 
 interface SettingsRepository {
     val settings: Flow<WaffilSettings>
@@ -23,6 +33,12 @@ interface SettingsRepository {
     suspend fun clearApiKey()
     suspend fun updateChatModel(model: String)
     suspend fun updateImageModel(model: String)
+    suspend fun updateChatProvider(providerId: String)
+    suspend fun updateImageProvider(providerId: String)
+    suspend fun updateOpenRouterModel(model: String)
+    suspend fun updateCivitaiModelAir(modelAir: String)
+    suspend fun updateComfyUiBaseUrl(url: String)
+    suspend fun updateComfyUiWorkflow(json: String, positivePromptNode: String)
 }
 
 class SettingsRepositoryImpl(
@@ -34,7 +50,14 @@ class SettingsRepositoryImpl(
     override val settings: Flow<WaffilSettings> = dataStore.data.map { preferences ->
         WaffilSettings(
             chatModel = preferences[CHAT_MODEL] ?: DEFAULT_CHAT_MODEL,
-            imageModel = preferences[IMAGE_MODEL] ?: DEFAULT_IMAGE_MODEL
+            imageModel = preferences[IMAGE_MODEL] ?: DEFAULT_IMAGE_MODEL,
+            chatProviderId = preferences[CHAT_PROVIDER] ?: "gemini",
+            imageProviderId = preferences[IMAGE_PROVIDER] ?: "gemini",
+            openRouterModel = preferences[OPENROUTER_MODEL] ?: DEFAULT_OPENROUTER_MODEL,
+            civitaiModelAir = preferences[CIVITAI_MODEL] ?: DEFAULT_CIVITAI_MODEL,
+            comfyUiBaseUrl = preferences[COMFY_URL] ?: "",
+            comfyUiWorkflowJson = preferences[COMFY_WORKFLOW] ?: "{}",
+            comfyUiPositivePromptNode = preferences[COMFY_POSITIVE_NODE] ?: "6"
         )
     }
 
@@ -58,11 +81,63 @@ class SettingsRepositoryImpl(
         dataStore.edit { it[IMAGE_MODEL] = model }
     }
 
+    override suspend fun updateChatProvider(providerId: String) {
+        require(providerId in CHAT_PROVIDERS) { "Unsupported chat provider." }
+        dataStore.edit { it[CHAT_PROVIDER] = providerId }
+    }
+
+    override suspend fun updateImageProvider(providerId: String) {
+        require(providerId in IMAGE_PROVIDERS) { "Unsupported image provider." }
+        dataStore.edit { it[IMAGE_PROVIDER] = providerId }
+    }
+
+    override suspend fun updateOpenRouterModel(model: String) {
+        require(model.matches(OPENROUTER_MODEL_PATTERN)) { "Invalid OpenRouter model slug." }
+        dataStore.edit { it[OPENROUTER_MODEL] = model }
+    }
+
+    override suspend fun updateCivitaiModelAir(modelAir: String) {
+        require(modelAir.startsWith("urn:air:") && modelAir.length <= 240) { "Invalid Civitai AIR model identifier." }
+        dataStore.edit { it[CIVITAI_MODEL] = modelAir }
+    }
+
+    override suspend fun updateComfyUiBaseUrl(url: String) {
+        val value = url.trim().trimEnd('/')
+        require(value.isEmpty() || value.startsWith("https://")) {
+            "ComfyUI must use HTTPS. Plain HTTP endpoints are disabled for security."
+        }
+        require(value.length <= 500) { "ComfyUI URL is too long." }
+        dataStore.edit { it[COMFY_URL] = value }
+    }
+
+    override suspend fun updateComfyUiWorkflow(json: String, positivePromptNode: String) {
+        require(json.length <= 1_000_000) { "ComfyUI workflow is too large." }
+        require(positivePromptNode.matches(Regex("[A-Za-z0-9_-]{1,40}"))) { "Invalid prompt node ID." }
+        // Validate JSON before persisting user-provided workflow data.
+        org.json.JSONObject(json)
+        dataStore.edit {
+            it[COMFY_WORKFLOW] = json
+            it[COMFY_POSITIVE_NODE] = positivePromptNode
+        }
+    }
+
     private companion object {
         val CHAT_MODEL = stringPreferencesKey("chat_model")
         val IMAGE_MODEL = stringPreferencesKey("image_model")
+        val CHAT_PROVIDER = stringPreferencesKey("chat_provider")
+        val IMAGE_PROVIDER = stringPreferencesKey("image_provider")
+        val OPENROUTER_MODEL = stringPreferencesKey("openrouter_model")
+        val CIVITAI_MODEL = stringPreferencesKey("civitai_model_air")
+        val COMFY_URL = stringPreferencesKey("comfyui_base_url")
+        val COMFY_WORKFLOW = stringPreferencesKey("comfyui_workflow_json")
+        val COMFY_POSITIVE_NODE = stringPreferencesKey("comfyui_positive_prompt_node")
         val MODEL_PATTERN = Regex("[A-Za-z0-9._-]{1,100}")
+        val OPENROUTER_MODEL_PATTERN = Regex("[A-Za-z0-9._-]+/[A-Za-z0-9._:-]+")
+        val CHAT_PROVIDERS = setOf("gemini", "openrouter")
+        val IMAGE_PROVIDERS = setOf("gemini", "civitai", "comfyui")
         const val DEFAULT_CHAT_MODEL = "gemini-2.5-flash"
         const val DEFAULT_IMAGE_MODEL = "gemini-3.1-flash-image"
+        const val DEFAULT_OPENROUTER_MODEL = "meta-llama/llama-3.3-70b-instruct"
+        const val DEFAULT_CIVITAI_MODEL = "urn:air:sdxl:checkpoint:civitai:101055@128078"
     }
 }
