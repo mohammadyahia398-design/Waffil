@@ -20,7 +20,8 @@ env:
 
 jobs:
   osv-scan-pr:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && needs.verify-pull-request.outputs.has-gradle == 'true'
+    needs: verify-pull-request
     uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@d3c1414ded37de590f207572e37a7d180f1d0ef7
     permissions:
       actions: read
@@ -48,14 +49,36 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
+    outputs:
+      has-gradle: ${{ steps.detect.outputs.has_gradle }}
     steps:
       - name: Check out pull request without persisting credentials
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
 
+      - name: Detect Gradle project
+        id: detect
+        shell: bash
+        run: |
+          if [[ -f gradlew ]]; then
+            echo "has_gradle=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_gradle=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Require committed Gradle dependency lockfiles
+        if: ${{ steps.detect.outputs.has_gradle == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          find . -type f -name gradle.lockfile -print -quit | grep -q . || {
+            echo "::error::Gradle source exists but no dependency lockfiles were committed."
+            exit 1
+          }
+
       - name: Static validation before core import
-        if: ${{ hashFiles('gradlew') == '' }}
+        if: ${{ steps.detect.outputs.has_gradle == 'false' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -65,14 +88,14 @@ jobs:
           test -f .github/dependabot.yml
 
       - name: Set up Java 21
-        if: ${{ hashFiles('gradlew') != '' }}
+        if: ${{ steps.detect.outputs.has_gradle == 'true' }}
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Build imported core from pull request
-        if: ${{ hashFiles('gradlew') != '' }}
+        if: ${{ steps.detect.outputs.has_gradle == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -82,7 +105,7 @@ jobs:
             :i18n:assemble :source-api:assemble :source-local:assemble
 
       - name: Run imported core unit tests
-        if: ${{ hashFiles('gradlew') != '' }}
+        if: ${{ steps.detect.outputs.has_gradle == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -105,6 +128,7 @@ jobs:
         env:
           SOURCE_RESULT: ${{ needs.verify-pull-request.result }}
           OSV_RESULT: ${{ needs.osv-scan-pr.result }}
+          HAS_GRADLE: ${{ needs.verify-pull-request.outputs.has-gradle }}
         shell: bash
         run: |
           set -euo pipefail
@@ -112,9 +136,12 @@ jobs:
             echo "::error::Source validation/build/tests did not succeed: $SOURCE_RESULT"
             exit 1
           fi
-          if [[ "$OSV_RESULT" != "success" ]]; then
+          if [[ "$HAS_GRADLE" == "true" && "$OSV_RESULT" != "success" ]]; then
             echo "::error::OSV dependency scan did not succeed: $OSV_RESULT"
             exit 1
+          fi
+          if [[ "$HAS_GRADLE" != "true" ]]; then
+            echo "No Gradle project is present yet; dependency scanning is not applicable."
           fi
 
   verify-core:
