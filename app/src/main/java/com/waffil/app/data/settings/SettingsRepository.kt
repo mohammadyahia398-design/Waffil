@@ -24,7 +24,12 @@ data class WaffilSettings(
     val comfyUiBaseUrl: String = "",
     val comfyUiWorkflowJson: String = "{}",
     val comfyUiPositivePromptNode: String = "6",
-    val adultModeEnabled: Boolean = false
+    val adultModeEnabled: Boolean = false,
+    val characterName: String = "",
+    val characterAge: Int = 21,
+    val characterDescription: String = "",
+    val characterInstructions: String = "",
+    val characterMemory: String = ""
 )
 
 interface SettingsRepository {
@@ -42,6 +47,7 @@ interface SettingsRepository {
     suspend fun updateComfyUiBaseUrl(url: String)
     suspend fun updateComfyUiWorkflow(json: String, positivePromptNode: String)
     suspend fun setAdultModeEnabled(enabled: Boolean)
+    suspend fun updateRoleplayCharacter(name: String, age: Int, description: String, instructions: String, memory: String)
 }
 
 class SettingsRepositoryImpl(
@@ -61,7 +67,12 @@ class SettingsRepositoryImpl(
             comfyUiBaseUrl = preferences[COMFY_URL] ?: "",
             comfyUiWorkflowJson = preferences[COMFY_WORKFLOW] ?: "{}",
             comfyUiPositivePromptNode = preferences[COMFY_POSITIVE_NODE] ?: "6",
-            adultModeEnabled = preferences[ADULT_MODE] ?: false
+            adultModeEnabled = preferences[ADULT_MODE] ?: false,
+            characterName = preferences[CHARACTER_NAME] ?: "",
+            characterAge = preferences[CHARACTER_AGE]?.toIntOrNull() ?: 21,
+            characterDescription = preferences[CHARACTER_DESCRIPTION] ?: "",
+            characterInstructions = preferences[CHARACTER_INSTRUCTIONS] ?: "",
+            characterMemory = preferences[CHARACTER_MEMORY] ?: ""
         )
     }
 
@@ -118,6 +129,20 @@ class SettingsRepositoryImpl(
         dataStore.edit { it[ADULT_MODE] = enabled }
     }
 
+    override suspend fun updateRoleplayCharacter(name: String, age: Int, description: String, instructions: String, memory: String) {
+        require(age in 18..100) { "Roleplay character must be an adult aged 18 or older." }
+        require(name.length <= 100 && description.length <= 4000 && instructions.length <= 4000 && memory.length <= 6000) {
+            "Character profile or memory is too long."
+        }
+        dataStore.edit {
+            it[CHARACTER_NAME] = name.trim()
+            it[CHARACTER_AGE] = age.toString()
+            it[CHARACTER_DESCRIPTION] = description.trim()
+            it[CHARACTER_INSTRUCTIONS] = instructions.trim()
+            it[CHARACTER_MEMORY] = memory.trim()
+        }
+    }
+
     override suspend fun updateComfyUiWorkflow(json: String, positivePromptNode: String) {
         require(json.length <= 1_000_000) { "ComfyUI workflow is too large." }
         require(positivePromptNode.matches(Regex("[A-Za-z0-9_-]{1,40}"))) { "Invalid prompt node ID." }
@@ -140,6 +165,11 @@ class SettingsRepositoryImpl(
         val COMFY_WORKFLOW = stringPreferencesKey("comfyui_workflow_json")
         val COMFY_POSITIVE_NODE = stringPreferencesKey("comfyui_positive_prompt_node")
         val ADULT_MODE = booleanPreferencesKey("adult_mode_enabled")
+        val CHARACTER_NAME = stringPreferencesKey("roleplay_character_name")
+        val CHARACTER_AGE = stringPreferencesKey("roleplay_character_age")
+        val CHARACTER_DESCRIPTION = stringPreferencesKey("roleplay_character_description")
+        val CHARACTER_INSTRUCTIONS = stringPreferencesKey("roleplay_character_instructions")
+        val CHARACTER_MEMORY = stringPreferencesKey("roleplay_character_memory")
         val MODEL_PATTERN = Regex("[A-Za-z0-9._-]{1,100}")
         val OPENROUTER_MODEL_PATTERN = Regex("[A-Za-z0-9._-]+/[A-Za-z0-9._:-]+")
         val CHAT_PROVIDERS = setOf("gemini", "openrouter")
