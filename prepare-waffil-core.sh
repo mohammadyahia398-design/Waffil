@@ -37,6 +37,11 @@ plugins {
     alias(libs.plugins.sqldelight) apply false
     alias(mihonx.plugins.spotless)
 }
+allprojects {
+    dependencyLocking {
+        lockAllConfigurations()
+    }
+}
 val buildLogic: IncludedBuild = gradle.includedBuild("build-logic")
 tasks {
     listOf("clean", "spotlessApply", "spotlessCheck").forEach { task ->
