@@ -11,17 +11,22 @@ cp "$ROOT/prepare-waffil-core.sh" "$tmp/prepare-waffil-core.sh"
 cp "$ROOT/WAFFIL_SECURITY_NOTES.md" "$tmp/WAFFIL_SECURITY_NOTES.md"
 cp "$ROOT/.github/dependabot.yml" "$tmp/dependabot.yml"
 git -C "$SRC" rm -r --ignore-unmatch app baseline-profile presentation-core presentation-widget icons core/navigation telemetry fastlane .github
+
 python3 - "$SRC" <<'PY'
 from pathlib import Path
 import re, sys
-root=Path(sys.argv[1])
-settings=root/"settings.gradle.kts"
-s=settings.read_text()
-s=re.sub(r'^include\(":((?:app|baseline-profile|core:navigation|presentation-core|presentation-widget|telemetry)|icons:[^"]+)"\)\s*\n','',s,flags=re.M)
-s=s.replace('rootProject.name = "Mihon"','rootProject.name = "Waffil-Core"')
-if 'rootProject.name = "Waffil-Core"' not in s: raise SystemExit("Could not rename Gradle root project")
-settings.write_text('// Modified by Waffil: application/presentation modules excluded; engine module graph retained.\n'+s)
-(root/"build.gradle.kts").write_text("""// Modified by Waffil: retained engine plugin declarations; application plugins excluded.
+root = Path(sys.argv[1])
+nl = chr(10)
+
+settings = root / "settings.gradle.kts"
+s = settings.read_text()
+s = re.sub(r'^include\(":((?:app|baseline-profile|core:navigation|presentation-core|presentation-widget|telemetry)|icons:[^"]+)"\)\s*' + nl, '', s, flags=re.M)
+s = s.replace('rootProject.name = "Mihon"', 'rootProject.name = "Waffil-Core"')
+if 'rootProject.name = "Waffil-Core"' not in s:
+    raise SystemExit("Could not safely rename upstream Gradle root project")
+settings.write_text('// Modified by Waffil: app/presentation modules excluded; engine module graph retained.' + nl + s)
+
+(root / "build.gradle.kts").write_text("""// Modified by Waffil: retained engine plugin declarations; application plugins excluded.
 buildscript { dependencies { classpath(libs.kotlin.gradle) } }
 plugins {
     alias(libs.plugins.android.library) apply false
@@ -39,18 +44,28 @@ tasks {
     }
 }
 """)
-required=["core-metadata","core:archive","core:common","core:metro","data","domain","i18n","source-api","source-local"]
-for m in required:
-    if f'include(":{m}")' not in s: raise SystemExit(f"Required module missing: {m}")
-    if not (root/m.replace(":","/")/"build.gradle.kts").is_file(): raise SystemExit(f"Missing build file: {m}")
-if re.search(r'^include\(":(?:app|baseline-profile|core:navigation|presentation-core|presentation-widget|telemetry|icons:)',s,re.M):
-    raise SystemExit("Excluded app/UI module remains included")
-def rep(path,old,new):
-    p=root/path; c=p.read_text(); n=c.count(old)
-    if n!=1: raise SystemExit(f"Patch target count for {path}: {n}")
-    p.write_text(c.replace(old,new,1))
-rep("core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkHelper.kt",
-"""        if (preferences.verboseLogging.get()) {
+
+required = ["core-metadata", "core:archive", "core:common", "core:metro", "data", "domain", "i18n", "source-api", "source-local"]
+for module in required:
+    if f'include(":{module}")' not in s:
+        raise SystemExit(f"Required module missing from settings.gradle.kts: {module}")
+    if not (root / module.replace(":", "/") / "build.gradle.kts").is_file():
+        raise SystemExit(f"Required build file missing: {module}")
+if re.search(r'^include\(":(?:app|baseline-profile|core:navigation|presentation-core|presentation-widget|telemetry|icons:)', s, re.M):
+    raise SystemExit("An excluded application/presentation module remains included")
+
+def replace_once(path, old, new):
+    p = root / path
+    content = p.read_text()
+    count = content.count(old)
+    if count != 1:
+        raise SystemExit(f"Expected exactly one patch target in {path}, found {count}")
+    p.write_text(content.replace(old, new, 1))
+
+# No HTTP logs: credentials can be present in headers and URL query parameters.
+replace_once(
+    "core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkHelper.kt",
+    """        if (preferences.verboseLogging.get()) {
             val httpLoggingInterceptor = HttpLoggingInterceptor().apply {
                 level = HttpLoggingInterceptor.Level.HEADERS
                 if (preferences.redactSensitiveHeaders.get()) {
@@ -61,66 +76,90 @@ rep("core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkHelper.kt",
             builder.addNetworkInterceptor(httpLoggingInterceptor)
         }
 """,
-"""        // Waffil privacy hardening: disable HTTP logging; credentials may also occur in URL query strings.
-""")
-rep("core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkPreferences.kt",
-'        "verbose_logging",\n        isDebugBuild,','        "verbose_logging",\n        false,')
-p=root/"source-local/src/main/kotlin/tachiyomi/source/local/image/LocalCoverManager.kt"
-c=p.read_text()
-c=c.replace("import android.content.Context\\n","").replace("import eu.kanade.tachiyomi.util.storage.DiskUtil\\n","")
-c=c.replace("private const val DEFAULT_COVER_NAME = \\"cover.jpg\\"\\n","")
-c=c.replace("    private val context: Context,\\n","")
-c,n=re.subn(r"(?ms)^    fun update\\(\\n.*?^    \\}\\n", """    // Waffil local-source policy: never write generated files into a user-selected manga folder.
+    """        // Waffil privacy hardening: HTTP logging is disabled because secrets can occur in URLs too.
+"""
+)
+replace_once(
+    "core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkPreferences.kt",
+    '        "verbose_logging",' + nl + '        isDebugBuild,',
+    '        "verbose_logging",' + nl + '        false,'
+)
+# Remove imports and injected parameters made obsolete by the no-logging policy.
+p = root / "core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkHelper.kt"
+c = p.read_text().replace("import okhttp3.logging.HttpLoggingInterceptor" + nl, "")
+p.write_text(c)
+p = root / "core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkPreferences.kt"
+c = p.read_text().replace("import mihon.core.metro.IsDebugBuild" + nl, "")
+c = c.replace("    @IsDebugBuild isDebugBuild: Boolean," + nl, "")
+p.write_text(c)
+
+# Local source is read-only: no generated cover, .nomedia, metadata migration, marker, or deletion.
+p = root / "source-local/src/main/kotlin/tachiyomi/source/local/image/LocalCoverManager.kt"
+c = p.read_text()
+c = c.replace("import android.content.Context" + nl, "")
+c = c.replace("import eu.kanade.tachiyomi.util.storage.DiskUtil" + nl, "")
+c = c.replace('private const val DEFAULT_COVER_NAME = "cover.jpg"' + nl + nl, "")
+c = c.replace("    private val context: Context," + nl, "")
+start = c.index("    fun update(")
+end = c.index(nl + "    }" + nl + "}", start) + len(nl + "    }" + nl)
+c = c[:start] + """    // Waffil local-source policy: never write generated files into a user-selected manga folder.
     fun update(manga: SManga, inputStream: InputStream): UniFile? {
         inputStream.close()
         return null
     }
-""", c, count=1)
-if n!=1: raise SystemExit("Could not safely patch LocalCoverManager.update")
+""" + c[end:]
 p.write_text(c)
-local="source-local/src/main/kotlin/tachiyomi/source/local/LocalSource.kt"
-rep(local,"                    noXmlFile?.delete()\n","")
-rep(local,
-"""                    // Replace with ComicInfo.xml file
-                    val comicInfo = manga.getComicInfo()
-                    mangaDir
-                        .createFile(COMIC_INFO_FILE)
-                        ?.openOutputStream()
-                        ?.use {
-                            val comicInfoString = xml.encodeToString(ComicInfo.serializer(), comicInfo)
-                            it.write(comicInfoString.toByteArray())
-                            legacyJsonDetailsFile.delete()
-                        }
-""",
-"""                    // Waffil keeps legacy metadata read-only; no migration or deletion is performed.
-""")
-p=root/local
-c=p.read_text()
-c,n=re.subn(r"(?ms)^                // Copy ComicInfo\\.xml from chapter archive to top level if found\\n                noXmlFile == null -> \\{.*?^                \\}\\n",
-"""                // Waffil does not copy metadata or create scan-marker files in user folders.
-                noXmlFile == null -> Unit
-""",c,count=1)
-if n!=1: raise SystemExit("Could not safely disable local metadata copy/marker writes")
+
+local = "source-local/src/main/kotlin/tachiyomi/source/local/LocalSource.kt"
+p = root / local
+c = p.read_text()
+c = c.replace("                    noXmlFile?.delete()" + nl, "")
+c = c.replace("import tachiyomi.core.metadata.comicinfo.getComicInfo" + nl, "")
+legacy_start = c.index("                    // Replace with ComicInfo.xml file")
+legacy_end = c.index(nl + "                }", legacy_start)
+c = c[:legacy_start] + "                    // Waffil keeps legacy metadata read-only; no migration or deletion is performed." + c[legacy_end:]
+copy_start = c.index("                // Copy ComicInfo.xml from chapter archive to top level if found")
+copy_end = c.index(nl + "                }", copy_start) + len(nl + "                }")
+c = c[:copy_start] + """                // Waffil does not copy metadata or create scan-marker files in user folders.
+                noXmlFile == null -> Unit""" + c[copy_end:]
+# The now-unreachable private migration helpers are removed; chapter metadata reading remains.
+helper_start = c.index("    private fun copyComicInfoFileFromChapters(")
+helper_end = c.index("    private fun parseComicInfo(", helper_start)
+c = c[:helper_start] + c[helper_end:]
 p.write_text(c)
-rep("core/archive/src/main/kotlin/mihon/core/archive/ArchiveReader.kt",
-"""class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
+
+# Bound compressed input, entry count, and decompressed bytes read.
+replace_once(
+    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveReader.kt",
+    """class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
     private val size = pfd.statSize
 """,
-"""class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
+    """class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
     private val size = pfd.statSize.also {
         require(it in 1L..MAX_ARCHIVE_INPUT_BYTES) { "Archive size is invalid or exceeds Waffil 256 MiB input limit" }
     }
-""")
-p=root/"core/archive/src/main/kotlin/mihon/core/archive/ArchiveReader.kt"
-p.write_text(p.read_text()+"\nprivate const val MAX_ARCHIVE_INPUT_BYTES = 256L * 1024 * 1024\n")
-rep("core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
-"import java.io.InputStream\n","import java.io.InputStream\nimport java.io.IOException\n")
-rep("core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
-"    private val oneByteBuffer = ByteBuffer.allocateDirect(1)\n",
-"    private val oneByteBuffer = ByteBuffer.allocateDirect(1)\n    private var entryCount = 0\n    private var entryBytesRead = 0L\n    private var totalBytesRead = 0L\n")
-rep("core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
-"        Archive.readData(archive, buffer)\n        buffer.flip()\n",
-"""        Archive.readData(archive, buffer)
+"""
+)
+p = root / "core/archive/src/main/kotlin/mihon/core/archive/ArchiveReader.kt"
+p.write_text(p.read_text() + nl + "private const val MAX_ARCHIVE_INPUT_BYTES = 256L * 1024 * 1024" + nl)
+
+replace_once(
+    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
+    "import java.io.InputStream" + nl,
+    "import java.io.InputStream" + nl + "import java.io.IOException" + nl
+)
+replace_once(
+    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
+    "    private val oneByteBuffer = ByteBuffer.allocateDirect(1)" + nl,
+    "    private val oneByteBuffer = ByteBuffer.allocateDirect(1)" + nl +
+    "    private var entryCount = 0" + nl +
+    "    private var entryBytesRead = 0L" + nl +
+    "    private var totalBytesRead = 0L" + nl
+)
+replace_once(
+    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
+    "        Archive.readData(archive, buffer)" + nl + "        buffer.flip()" + nl,
+    """        Archive.readData(archive, buffer)
         buffer.flip()
         val count = buffer.remaining().toLong()
         entryBytesRead += count
@@ -128,34 +167,46 @@ rep("core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
         if (entryBytesRead > MAX_ARCHIVE_ENTRY_BYTES || totalBytesRead > MAX_ARCHIVE_TOTAL_BYTES) {
             throw IOException("Archive exceeds Waffil decompressed data limits")
         }
-""")
-rep("core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
-"""    fun getNextEntry(): MihonArchiveEntry? {
+"""
+)
+replace_once(
+    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
+    """    fun getNextEntry(): MihonArchiveEntry? {
         return Archive.readNextHeader(archive).takeUnless { it == 0L }?.let { entry ->
 """,
-"""    fun getNextEntry(): MihonArchiveEntry? {
+    """    fun getNextEntry(): MihonArchiveEntry? {
         return Archive.readNextHeader(archive).takeUnless { it == 0L }?.let { entry ->
             entryCount++
             if (entryCount > MAX_ARCHIVE_ENTRIES) throw IOException("Archive exceeds Waffil 20,000-entry limit")
             entryBytesRead = 0L
+"""
+)
+p = root / "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt"
+p.write_text(p.read_text() + nl + """private const val MAX_ARCHIVE_ENTRIES = 20_000
+private const val MAX_ARCHIVE_ENTRY_BYTES = 128L * 1024 * 1024
+private const val MAX_ARCHIVE_TOTAL_BYTES = 512L * 1024 * 1024
 """)
-p=root/"core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt"
-p.write_text(p.read_text()+"\nprivate const val MAX_ARCHIVE_ENTRIES = 20_000\nprivate const val MAX_ARCHIVE_ENTRY_BYTES = 128L * 1024 * 1024\nprivate const val MAX_ARCHIVE_TOTAL_BYTES = 512L * 1024 * 1024\n")
-modified=[
-"core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkHelper.kt",
-"core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkPreferences.kt",
-"source-local/src/main/kotlin/tachiyomi/source/local/image/LocalCoverManager.kt",
-local,
-"core/archive/src/main/kotlin/mihon/core/archive/ArchiveReader.kt",
-"core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt"]
+
+# Apache-2.0 section 4(b): clearly mark each modified upstream source file.
+modified = [
+    "core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkHelper.kt",
+    "core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkPreferences.kt",
+    "source-local/src/main/kotlin/tachiyomi/source/local/image/LocalCoverManager.kt",
+    local,
+    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveReader.kt",
+    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
+]
 for rel in modified:
-    p=root/rel; lines=p.read_text().splitlines(True)
-    if not any("Modified by Waffil for privacy/safety hardening" in x for x in lines):
-        i=next((i for i,x in enumerate(lines) if x.startswith("package ")),None)
-        if i is None: raise SystemExit("Missing package declaration: "+rel)
-        lines.insert(i+1,"// Modified by Waffil for privacy/safety hardening; upstream Mihon code remains under Apache-2.0.\n")
+    p = root / rel
+    lines = p.read_text().splitlines(True)
+    if not any("Modified by Waffil for privacy/safety hardening" in line for line in lines):
+        i = next((i for i, line in enumerate(lines) if line.startswith("package ")), None)
+        if i is None:
+            raise SystemExit("Missing package declaration: " + rel)
+        lines.insert(i + 1, "// Modified by Waffil for privacy/safety hardening; upstream Mihon code remains under Apache-2.0." + nl)
         p.write_text("".join(lines))
-(root/"README.md").write_text("""# Waffil Core
+
+(root / "README.md").write_text("""# Waffil Core
 
 Waffil is a personal manga/manhwa reader. This repository contains selected non-UI
 engine modules derived from Mihon. Waffil's application shell and Compose interface
@@ -174,6 +225,7 @@ The original Mihon LICENSE is retained. Modified upstream files carry a Waffil
 change notice as required by Apache License 2.0 section 4(b). See LICENSE.
 """)
 PY
+
 mkdir -p "$SRC/.github/workflows"
 cp "$tmp/workflow.yml" "$SRC/.github/workflows/waffil-core-import.yml"
 cp "$tmp/prepare-waffil-core.sh" "$SRC/prepare-waffil-core.sh"
