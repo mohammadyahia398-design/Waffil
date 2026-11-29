@@ -134,7 +134,7 @@ replace_once(
 
     val verboseLogging: Preference<Boolean> = preferenceStore.getBoolean(
         "verbose_logging",
-        isDebugBuild,
+        false,
     )
 
 """,
