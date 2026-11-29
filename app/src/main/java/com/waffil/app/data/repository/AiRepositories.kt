@@ -47,12 +47,14 @@ class GeminiChatRepository(
         )
         conversationDao.updateTimestamp(conversationId, now)
 
-        val history = messageDao.observeForConversation(conversationId).first().map { message ->
-            GeminiMessage(
-                role = if (message.role == "assistant") "model" else "user",
-                text = message.content
-            )
-        }
+        val history = messageDao.observeForConversation(conversationId).first()
+            .takeLast(MAX_CONTEXT_MESSAGES)
+            .map { message ->
+                GeminiMessage(
+                    role = if (message.role == "assistant") "model" else "user",
+                    text = message.content
+                )
+            }
         val answer = remoteDataSource.generateText(history)
         val responseTime = System.currentTimeMillis()
         messageDao.insert(
@@ -66,6 +68,10 @@ class GeminiChatRepository(
         )
         conversationDao.updateTimestamp(conversationId, responseTime)
         return answer
+    }
+
+    private companion object {
+        const val MAX_CONTEXT_MESSAGES = 30
     }
 }
 
