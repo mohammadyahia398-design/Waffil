@@ -5,9 +5,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.waffil.app.core.security.SecureApiKeyStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 private val Context.waffilSettingsDataStore by preferencesDataStore(name = "waffil_settings")
 
@@ -37,9 +39,14 @@ class SettingsRepositoryImpl(
     }
 
     override suspend fun getSettings(): WaffilSettings = settings.first()
-    override suspend fun saveApiKey(apiKey: String) = secureApiKeyStore.save(apiKey)
-    override suspend fun getApiKey(): String? = secureApiKeyStore.read()
-    override suspend fun clearApiKey() = secureApiKeyStore.clear()
+    override suspend fun saveApiKey(apiKey: String) {
+        withContext(Dispatchers.IO) { secureApiKeyStore.save(apiKey) }
+    }
+    override suspend fun getApiKey(): String? =
+        withContext(Dispatchers.IO) { secureApiKeyStore.read() }
+    override suspend fun clearApiKey() {
+        withContext(Dispatchers.IO) { secureApiKeyStore.clear() }
+    }
 
     override suspend fun updateChatModel(model: String) {
         require(model.matches(MODEL_PATTERN)) { "Invalid model identifier." }
