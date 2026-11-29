@@ -136,17 +136,33 @@ jobs:
             :source-api:assemble \
             :source-local:assemble
 
-      - name: Commit verified engine tree
+      - name: Commit verified engine tree on top of Waffil main
         working-directory: source
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED_MAIN_SHA: ${{ steps.expected.outputs.sha }}
         run: |
           set -euo pipefail
+
+          # Fetch the exact Waffil main commit so the import is a normal fast-forward.
+          git fetch --no-tags "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main
+          actual_main_sha="$(git rev-parse FETCH_HEAD)"
+          if [[ "$actual_main_sha" != "$EXPECTED_MAIN_SHA" ]]; then
+            echo "::error::Waffil main changed during the build. Refusing to overwrite it."
+            exit 1
+          fi
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git diff --cached --check
-          git commit -m "Import verified Mihon engine as Waffil Core"
-          git remote add waffil "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force-with-lease=refs/heads/main:${{ steps.expected.outputs.sha }} waffil HEAD:refs/heads/main
+
+          # Parent the import commit to Waffil main, not Mihon's history.
+          # This keeps Waffil's existing workflow file unchanged in the commit diff,
+          # avoiding the GitHub App 'workflows' permission rejection.
+          tree_sha="$(git write-tree)"
+          new_commit="$(printf '%s\\n' "Import verified Mihon engine as Waffil Core" | git commit-tree "$tree_sha" -p "$actual_main_sha")"
+
+          # Normal fast-forward push: never force-update main.
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$new_commit:refs/heads/main"
