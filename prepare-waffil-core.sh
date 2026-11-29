@@ -37,10 +37,9 @@ plugins {
     alias(libs.plugins.sqldelight) apply false
     alias(mihonx.plugins.spotless)
 }
-allprojects {
-    dependencyLocking {
-        lockAllConfigurations()
-    }
+// Lock this project here; configure each retained subproject in its own build script.
+dependencyLocking {
+    lockAllConfigurations()
 }
 val buildLogic: IncludedBuild = gradle.includedBuild("build-logic")
 tasks {
@@ -56,6 +55,32 @@ for module in required:
         raise SystemExit(f"Required module missing from settings.gradle.kts: {module}")
     if not (root / module.replace(":", "/") / "build.gradle.kts").is_file():
         raise SystemExit(f"Required build file missing: {module}")
+
+# Configure dependency locking in each project itself. Cross-project mutation via
+# allprojects{} is rejected by the pinned Gradle configuration-isolation mode.
+lock_marker = "// Waffil dependency locking"
+for module in required:
+    module_build = root / module.replace(":", "/") / "build.gradle.kts"
+    content = module_build.read_text()
+    if lock_marker not in content:
+        module_build.write_text(
+            content.rstrip() + nl + nl + lock_marker + nl
+            + "dependencyLocking {" + nl
+            + "    lockAllConfigurations()" + nl
+            + "}" + nl
+        )
+
+build_logic = root / "gradle/build-logic/build.gradle.kts"
+if not build_logic.is_file():
+    raise SystemExit("Included build-logic build file is missing")
+content = build_logic.read_text()
+if lock_marker not in content:
+    build_logic.write_text(
+        content.rstrip() + nl + nl + lock_marker + nl
+        + "dependencyLocking {" + nl
+        + "    lockAllConfigurations()" + nl
+        + "}" + nl
+    )
 if re.search(r'^include\(":(?:app|baseline-profile|core:navigation|presentation-core|presentation-widget|telemetry|icons:)', s, re.M):
     raise SystemExit("An excluded application/presentation module remains included")
 
