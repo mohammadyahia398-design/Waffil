@@ -10,7 +10,7 @@ cp "$ROOT/.github/workflows/waffil-core-import.yml" "$tmp/workflow.yml"
 cp "$ROOT/prepare-waffil-core.sh" "$tmp/prepare-waffil-core.sh"
 cp "$ROOT/WAFFIL_SECURITY_NOTES.md" "$tmp/WAFFIL_SECURITY_NOTES.md"
 cp "$ROOT/.github/dependabot.yml" "$tmp/dependabot.yml"
-git -C "$SRC" rm -r --ignore-unmatch app baseline-profile presentation-core presentation-widget icons core/navigation telemetry fastlane .github
+git -C "$SRC" rm -r --ignore-unmatch app baseline-profile presentation-core presentation-widget icons core/navigation telemetry fastlane .github core/archive/src/main/kotlin/mihon/core/archive/ZipWriter.kt
 
 python3 - "$SRC" <<'PY'
 from pathlib import Path
