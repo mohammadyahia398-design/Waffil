@@ -1,0 +1,98 @@
+package com.waffil.app.ui.settings
+
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.waffil.app.core.DispatcherProvider
+import com.waffil.app.data.backup.BackupRepository
+import com.waffil.app.data.db.ReaderMode
+import com.waffil.app.data.repository.BookRepository
+import com.waffil.app.data.settings.Settings
+import com.waffil.app.data.settings.SettingsRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import timber.log.Timber
+
+data class SettingsState(
+    val settings: Settings = Settings(),
+    val isBusy: Boolean = false,
+    val message: String? = null,
+)
+
+sealed interface SettingsAction {
+    data class SetDefaultMode(val mode: ReaderMode) : SettingsAction
+    data class SetKeepScreenOn(val enabled: Boolean) : SettingsAction
+    data class ExportBackup(val target: Uri) : SettingsAction
+    data class RestoreBackup(val source: Uri) : SettingsAction
+    data object ClearCache : SettingsAction
+    data object DismissMessage : SettingsAction
+}
+
+class SettingsViewModel(
+    private val settingsRepository: SettingsRepository,
+    private val backupRepository: BackupRepository,
+    private val bookRepository: BookRepository,
+    dispatcherProvider: DispatcherProvider,
+) : ViewModel() {
+
+    private val ioDispatcher = dispatcherProvider.io()
+
+    private val _state = MutableStateFlow(SettingsState())
+    val state: StateFlow<SettingsState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch(ioDispatcher) {
+            settingsRepository.settings
+                .catch { error ->
+                    Timber.e(error, "SettingsViewModel: observe failed")
+                    _state.update { it.copy(message = error.message) }
+                }
+                .collect { settings -> _state.update { it.copy(settings = settings) } }
+        }
+    }
+
+    fun onAction(action: SettingsAction) {
+        when (action) {
+            is SettingsAction.SetDefaultMode -> launchIo { settingsRepository.setDefaultReaderMode(action.mode) }
+            is SettingsAction.SetKeepScreenOn -> launchIo { settingsRepository.setKeepScreenOn(action.enabled) }
+            is SettingsAction.ExportBackup -> runBusy("Backup failed") {
+                backupRepository.export(action.target).onSuccess { n -> report("Backed up $n titles") }
+            }
+            is SettingsAction.RestoreBackup -> runBusy("Restore failed") {
+                backupRepository.restore(action.source).onSuccess { s ->
+                    report("Restored ${s.matched} titles" + if (s.skipped > 0) ", ${s.skipped} not in your library yet" else "")
+                }
+            }
+            SettingsAction.ClearCache -> runBusy("Could not clear cache") {
+                runCatching { bookRepository.clearCaches() }.onSuccess { report("Cache cleared") }
+            }
+            SettingsAction.DismissMessage -> _state.update { it.copy(message = null) }
+        }
+    }
+
+    private fun report(message: String) = _state.update { it.copy(message = message) }
+
+    private fun launchIo(block: suspend () -> Unit) {
+        viewModelScope.launch(ioDispatcher) {
+            runCatching { block() }.onFailure { error ->
+                Timber.e(error, "SettingsViewModel: save failed")
+                report(error.message ?: "Could not save")
+            }
+        }
+    }
+
+    private fun runBusy(failureMessage: String, block: suspend () -> Result<*>) {
+        viewModelScope.launch(ioDispatcher) {
+            _state.update { it.copy(isBusy = true) }
+            block().onFailure { error ->
+                Timber.e(error, "SettingsViewModel: $failureMessage")
+                report("$failureMessage: ${error.message}")
+            }
+            _state.update { it.copy(isBusy = false) }
+        }
+    }
+}

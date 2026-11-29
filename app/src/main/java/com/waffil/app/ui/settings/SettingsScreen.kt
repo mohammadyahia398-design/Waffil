@@ -1,0 +1,125 @@
+package com.waffil.app.ui.settings
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.waffil.app.data.db.ReaderMode
+import com.waffil.app.ui.theme.Canvas
+import com.waffil.app.ui.theme.Green
+import com.waffil.app.ui.theme.Ink
+import com.waffil.app.ui.theme.Muted
+import org.koin.androidx.compose.koinViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let { viewModel.onAction(SettingsAction.ExportBackup(it)) }
+    }
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.onAction(SettingsAction.RestoreBackup(it)) }
+    }
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            snackbar.showSnackbar(it)
+            viewModel.onAction(SettingsAction.DismissMessage)
+        }
+    }
+
+    Scaffold(
+        containerColor = Canvas,
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Settings", fontWeight = FontWeight.Bold, color = Ink) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Green)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Canvas),
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Green)
+
+            SectionTitle("Reading")
+            Text("Default mode for new titles", color = Ink, fontSize = 14.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    ReaderMode.PAGED_RTL to "Right to left",
+                    ReaderMode.PAGED_LTR to "Left to right",
+                    ReaderMode.WEBTOON to "Webtoon",
+                ).forEach { (mode, label) ->
+                    FilterChip(
+                        selected = state.settings.defaultReaderMode == mode,
+                        onClick = { viewModel.onAction(SettingsAction.SetDefaultMode(mode)) },
+                        label = { Text(label) },
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Keep screen on while reading", color = Ink, fontSize = 14.sp)
+                Switch(checked = state.settings.keepScreenOn, onCheckedChange = { viewModel.onAction(SettingsAction.SetKeepScreenOn(it)) })
+            }
+
+            SectionTitle("Backup")
+            Text(
+                "A backup stores progress, categories, favorites and settings, not the files. Restore after re-adding your files and matching titles are updated.",
+                color = Muted, fontSize = 12.sp, lineHeight = 18.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { export.launch("waffil-backup.json") }, enabled = !state.isBusy) { Text("Back up") }
+                OutlinedButton(onClick = { restore.launch(arrayOf("application/json", "*/*")) }, enabled = !state.isBusy) { Text("Restore") }
+            }
+
+            SectionTitle("Storage")
+            Text("Extracted RAR / 7z pages and archive copies are kept in cache so reopening is fast.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+            OutlinedButton(onClick = { viewModel.onAction(SettingsAction.ClearCache) }, enabled = !state.isBusy) { Text("Clear cache") }
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp, color = Muted, modifier = Modifier.padding(top = 12.dp))
+}

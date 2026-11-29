@@ -39,7 +39,7 @@ A quiet reading room translated into a pocket-sized Android library: deep botani
 - **Memorable signature:** Deep-green library hero against a soft neutral canvas.
 - **Restraint:** No imitation of Mihon's screens; no ornamental gradients outside the hero surface.
 - **Anti-references:** Dense catalog dashboards and generic neon AI interfaces.
-- **Token ownership/runtime mapping:** This file documents the Compose color values in `MainActivity.kt`; update both together.
+- **Token ownership/runtime mapping:** This file documents the Compose color values in `ui/theme/Theme.kt`; update both together.
 
 ## Colors
 Use botanical green for primary actions, dark ink for high-priority text, muted green-gray for supporting copy, and white cards on a soft neutral background. Maintain readable contrast and do not use color as the only status cue.
