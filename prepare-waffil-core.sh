@@ -240,8 +240,9 @@ replace_once(
         if (off < 0 || len < 0 || len > b.size - off) throw IndexOutOfBoundsException()
         if (len == 0) return 0
         val buffer = ByteBuffer.wrap(b, off, len).slice()
+        val requested = buffer.remaining()
         read(buffer)
-        val count = buffer.remaining()
+        val count = requested - buffer.remaining()
         return if (count > 0) count else -1
     }
 """
