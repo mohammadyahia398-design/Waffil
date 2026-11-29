@@ -5,7 +5,9 @@ import com.waffil.app.data.local.dao.MessageDao
 import com.waffil.app.data.local.entity.ConversationEntity
 import com.waffil.app.data.local.entity.MessageEntity
 import com.waffil.app.data.remote.GeneratedImage
+import com.waffil.app.data.remote.GeminiMessage
 import com.waffil.app.data.remote.GeminiRemoteDataSource
+import kotlinx.coroutines.flow.first
 import java.util.UUID
 
 interface ChatRepository {
@@ -45,7 +47,13 @@ class GeminiChatRepository(
         )
         conversationDao.updateTimestamp(conversationId, now)
 
-        val answer = remoteDataSource.generateText(prompt)
+        val history = messageDao.observeForConversation(conversationId).first().map { message ->
+            GeminiMessage(
+                role = if (message.role == "assistant") "model" else "user",
+                text = message.content
+            )
+        }
+        val answer = remoteDataSource.generateText(history)
         val responseTime = System.currentTimeMillis()
         messageDao.insert(
             MessageEntity(
