@@ -182,11 +182,6 @@ replace_once(
 )
 replace_once(
     "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
-    "    private var totalBytesRead = 0L" + nl,
-    ""
-)
-replace_once(
-    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
     "        totalBytesRead += count" + nl +
     "        if (entryBytesRead > MAX_ARCHIVE_ENTRY_BYTES || totalBytesRead > MAX_ARCHIVE_TOTAL_BYTES) {",
     "        readBudget.consume(count)" + nl +
@@ -202,8 +197,7 @@ replace_once(
     "    private val oneByteBuffer = ByteBuffer.allocateDirect(1)" + nl,
     "    private val oneByteBuffer = ByteBuffer.allocateDirect(1)" + nl +
     "    private var entryCount = 0" + nl +
-    "    private var entryBytesRead = 0L" + nl +
-    "    private var totalBytesRead = 0L" + nl
+    "    private var entryBytesRead = 0L" + nl
 )
 replace_once(
     "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
