@@ -1,6 +1,7 @@
 package com.waffil.app.data.remote
 
 import com.waffil.app.data.provider.ImageGenerationProvider
+import com.waffil.app.core.security.ProviderCredentialVault
 import com.waffil.app.data.settings.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -21,6 +22,7 @@ import java.util.concurrent.TimeUnit
  */
 class ComfyUiImageProvider(
     private val settings: SettingsRepository,
+    private val vault: ProviderCredentialVault,
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -39,8 +41,8 @@ class ComfyUiImageProvider(
             "ComfyUI must use an HTTPS endpoint. Do not expose an unauthenticated ComfyUI server to the public internet."
         }
         val baseUrl = base.toHttpUrl()
-        require(baseUrl.username.isEmpty() && baseUrl.password.isEmpty() && baseUrl.encodedPath == "" ||
-            baseUrl.encodedPath == "/") { "ComfyUI endpoint must be a clean HTTPS origin." }
+        require(baseUrl.username.isEmpty() && baseUrl.password.isEmpty() &&
+            (baseUrl.encodedPath.isEmpty() || baseUrl.encodedPath == "/")) { "ComfyUI endpoint must be a clean HTTPS origin." }
         val positiveNode = config.comfyUiPositivePromptNode
         require(positiveNode.matches(Regex("[A-Za-z0-9_-]{1,40}"))) { "Invalid positive prompt node ID." }
 
@@ -56,12 +58,15 @@ class ComfyUiImageProvider(
         require(inputs.has("text")) { "The selected positive prompt node must contain an inputs.text field." }
         inputs.put("text", prompt.take(10000))
 
+        val optionalAuth = vault.list(providerId).firstOrNull { it.enabled }
+            ?.let { vault.read(providerId, it.credentialId) }
         val clientId = UUID.randomUUID().toString()
         val submitBody = JSONObject()
             .put("prompt", workflow)
             .put("client_id", clientId)
         val submit = Request.Builder()
             .url("$base/prompt")
+            .apply { if (!optionalAuth.isNullOrBlank()) header("Authorization", "Bearer $optionalAuth") }
             .post(submitBody.toString().toRequestBody(JSON))
             .build()
         val promptId = client.newCall(submit).execute().use {
@@ -74,7 +79,9 @@ class ComfyUiImageProvider(
 
         repeat(maxPolls) {
             delay(pollDelayMillis)
-            val historyRequest = Request.Builder().url("$base/history/$promptId").get().build()
+            val historyRequest = Request.Builder().url("$base/history/$promptId")
+                .apply { if (!optionalAuth.isNullOrBlank()) header("Authorization", "Bearer $optionalAuth") }
+                .get().build()
             val history = client.newCall(historyRequest).execute().use {
                 if (!it.isSuccessful) throw IOException("ComfyUI history request failed with HTTP ${it.code}.")
                 JSONObject(it.body?.string() ?: "{}")
@@ -82,7 +89,7 @@ class ComfyUiImageProvider(
             val record = history.optJSONObject(promptId)
             if (record != null) {
                 val status = record.optJSONObject("status")
-                if (status?.optBoolean("completed") == false && status.optJSONArray("messages")?.toString()?.contains("error") == true) {
+                if (status?.optBoolean("completed") == false && status?.optJSONArray("messages")?.toString()?.contains("error") == true) {
                     throw IOException("ComfyUI workflow failed. Check the server console for node details.")
                 }
                 val outputs = record.optJSONObject("outputs")
@@ -98,7 +105,9 @@ class ComfyUiImageProvider(
                             .addQueryParameter("subfolder", subfolder)
                             .addQueryParameter("type", type)
                             .build()
-                        val imageRequest = Request.Builder().url(viewUrl).get().build()
+                        val imageRequest = Request.Builder().url(viewUrl)
+                            .apply { if (!optionalAuth.isNullOrBlank()) header("Authorization", "Bearer $optionalAuth") }
+                            .get().build()
                         return@withContext client.newCall(imageRequest).execute().use { imageResponse ->
                             if (!imageResponse.isSuccessful) throw IOException("ComfyUI image download failed.")
                             val bytes = imageResponse.body?.bytes() ?: throw IOException("ComfyUI image is empty.")
