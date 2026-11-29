@@ -93,6 +93,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - name: Check out Waffil hardening scripts
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -136,4 +137,12 @@ jobs:
           git add -A
           git diff --cached --check
           git commit -m "Import hardened Mihon engine into Waffil"
-          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/main
+          import_branch="automation/waffil-core-import-${GITHUB_RUN_ID}"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${import_branch}"
+          GH_TOKEN="${GH_TOKEN}" gh pr create \
+            --repo "${GITHUB_REPOSITORY}" \
+            --base main \
+            --head "${import_branch}" \
+            --draft \
+            --title "Import verified Mihon engine into Waffil" \
+            --body "Automated import from Mihon commit ${MIHON_COMMIT}. The pinned source passed the read-only build, unit-test, and formatting jobs. Review the source diff before merging."
