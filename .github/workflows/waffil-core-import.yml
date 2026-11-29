@@ -80,6 +80,37 @@ jobs:
           sed -i -E '/^include\(":(app|baseline-profile|core:navigation|icons:.*|presentation-core|presentation-widget|telemetry)"\)$/d' settings.gradle.kts
           sed -i 's/^rootProject.name = "Mihon"$/rootProject.name = "Waffil-Core"/' settings.gradle.kts
 
+          # Fail early if the filtered Gradle project graph is incomplete or contains UI modules.
+          expected_modules=(
+            "core-metadata"
+            "core:archive"
+            "core:common"
+            "core:metro"
+            "data"
+            "domain"
+            "i18n"
+            "source-api"
+            "source-local"
+          )
+          for module in "${expected_modules[@]}"; do
+            grep -Fxq "include(\":${module}\")" settings.gradle.kts || {
+              echo "::error::Required Gradle module is missing from settings.gradle.kts: ${module}"
+              exit 1
+            }
+            module_path="${module//:/\/}"
+            test -f "${module_path}/build.gradle.kts" || {
+              echo "::error::Build file is missing for required module: ${module}"
+              exit 1
+            }
+          done
+          if grep -Eq '^include\(":(app|baseline-profile|core:navigation|icons:|presentation-core|presentation-widget|telemetry)' settings.gradle.kts; then
+            echo "::error::An excluded Mihon app or presentation module remains included."
+            exit 1
+          fi
+          grep -Fxq 'rootProject.name = "Waffil-Core"' settings.gradle.kts
+          test -f gradle/mihon.versions.toml
+          test -f gradle/libs.versions.toml
+
           mkdir -p .github/workflows
           cp /tmp/waffil-workflow/waffil-core-import.yml .github/workflows/waffil-core-import.yml
 
