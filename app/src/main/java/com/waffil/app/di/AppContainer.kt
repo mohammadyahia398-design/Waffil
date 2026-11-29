@@ -7,6 +7,8 @@ import com.waffil.app.core.security.ProviderCredentialVault
 import com.waffil.app.core.security.SecureApiKeyStore
 import com.waffil.app.core.security.SharedPreferencesProviderCredentialIndex
 import com.waffil.app.data.local.WaffilDatabase
+import com.waffil.app.data.provider.ChatProvider
+import com.waffil.app.data.provider.ImageGenerationProvider
 import com.waffil.app.data.provider.ProviderRegistry
 import com.waffil.app.data.remote.GeminiRemoteDataSource
 import com.waffil.app.data.repository.ChatRepository
@@ -40,8 +42,14 @@ class AppContainer(context: Context) {
         credentialVault = providerCredentialVault,
         keyRotationManager = apiKeyRotationManager
     )
-    val providerRegistry = ProviderRegistry(listOf(geminiProvider))
-    private val activeProvider = providerRegistry.require("gemini")
+
+    // Keep capabilities independent: ComfyUI can later be registered as image-only.
+    val providerRegistry = ProviderRegistry(
+        chatProviders = listOf<ChatProvider>(geminiProvider),
+        imageProviders = listOf<ImageGenerationProvider>(geminiProvider)
+    )
+    private val activeChatProvider = providerRegistry.requireChat("gemini")
+    private val activeImageProvider = providerRegistry.requireImage("gemini")
 
     val conversationRepository: ConversationRepository = RoomConversationRepository(
         database.conversationDao(),
@@ -50,8 +58,8 @@ class AppContainer(context: Context) {
     val chatRepository: ChatRepository = GeminiChatRepository(
         database.conversationDao(),
         database.messageDao(),
-        activeProvider
+        activeChatProvider
     )
     val imageGenerationRepository: ImageGenerationRepository =
-        GeminiImageGenerationRepository(activeProvider)
+        GeminiImageGenerationRepository(activeImageProvider)
 }
