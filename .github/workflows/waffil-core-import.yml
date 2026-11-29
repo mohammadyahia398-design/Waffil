@@ -13,7 +13,7 @@ concurrency:
 jobs:
   import-core:
     name: Verify and import Mihon engine
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
       - name: Check out Waffil importer
@@ -27,7 +27,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
 
       - name: Verify Java selected by the runner
         shell: bash
@@ -140,6 +139,8 @@ jobs:
       - name: Commit verified engine tree
         working-directory: source
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -147,5 +148,5 @@ jobs:
           git add -A
           git diff --cached --check
           git commit -m "Import verified Mihon engine as Waffil Core"
-          git remote add waffil "https://github.com/${GITHUB_REPOSITORY}.git"
+          git remote add waffil "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git push --force-with-lease=refs/heads/main:${{ steps.expected.outputs.sha }} waffil HEAD:refs/heads/main
