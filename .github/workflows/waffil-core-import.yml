@@ -89,6 +89,15 @@ jobs:
           }
 
           plugins {
+              // Keep upstream plugin versions available to the retained engine modules.
+              // Application-only plugins remain intentionally excluded.
+              alias(libs.plugins.android.library) apply false
+              alias(libs.plugins.android.kmp.library) apply false
+              alias(libs.plugins.kotlin.serialization) apply false
+              alias(libs.plugins.metro) apply false
+              alias(libs.plugins.moko.resources) apply false
+              alias(libs.plugins.sqldelight) apply false
+
               alias(mihonx.plugins.spotless)
           }
 
