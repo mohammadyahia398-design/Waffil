@@ -10,7 +10,12 @@ import com.waffil.app.data.local.WaffilDatabase
 import com.waffil.app.data.provider.ChatProvider
 import com.waffil.app.data.provider.ImageGenerationProvider
 import com.waffil.app.data.provider.ProviderRegistry
+import com.waffil.app.data.provider.RoutingChatProvider
+import com.waffil.app.data.provider.RoutingImageGenerationProvider
+import com.waffil.app.data.remote.CivitaiImageProvider
+import com.waffil.app.data.remote.ComfyUiImageProvider
 import com.waffil.app.data.remote.GeminiRemoteDataSource
+import com.waffil.app.data.remote.OpenRouterChatProvider
 import com.waffil.app.data.repository.ChatRepository
 import com.waffil.app.data.repository.ConversationRepository
 import com.waffil.app.data.repository.GeminiChatRepository
@@ -42,14 +47,29 @@ class AppContainer(context: Context) {
         credentialVault = providerCredentialVault,
         keyRotationManager = apiKeyRotationManager
     )
-
-    // Keep capabilities independent: ComfyUI can later be registered as image-only.
-    val providerRegistry = ProviderRegistry(
-        chatProviders = listOf<ChatProvider>(geminiProvider),
-        imageProviders = listOf<ImageGenerationProvider>(geminiProvider)
+    private val openRouterProvider = OpenRouterChatProvider(
+        settings = settingsRepository,
+        vault = providerCredentialVault,
+        rotation = apiKeyRotationManager
     )
-    private val activeChatProvider = providerRegistry.requireChat("gemini")
-    private val activeImageProvider = providerRegistry.requireImage("gemini")
+    private val civitaiProvider = CivitaiImageProvider(
+        settings = settingsRepository,
+        vault = providerCredentialVault,
+        rotation = apiKeyRotationManager
+    )
+    private val comfyUiProvider = ComfyUiImageProvider(settingsRepository)
+
+    val providerRegistry = ProviderRegistry(
+        chatProviders = listOf<ChatProvider>(geminiProvider, openRouterProvider),
+        imageProviders = listOf<ImageGenerationProvider>(
+            geminiProvider,
+            civitaiProvider,
+            comfyUiProvider
+        )
+    )
+
+    private val activeChatProvider = RoutingChatProvider(providerRegistry, settingsRepository)
+    private val activeImageProvider = RoutingImageGenerationProvider(providerRegistry, settingsRepository)
 
     val conversationRepository: ConversationRepository = RoomConversationRepository(
         database.conversationDao(),
