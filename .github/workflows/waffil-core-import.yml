@@ -80,6 +80,28 @@ jobs:
           sed -i -E '/^include\(":(app|baseline-profile|core:navigation|icons:.*|presentation-core|presentation-widget|telemetry)"\)$/d' settings.gradle.kts
           sed -i 's/^rootProject.name = "Mihon"$/rootProject.name = "Waffil-Core"/' settings.gradle.kts
 
+          # Drop application-only root plugins; selected library modules resolve their own plugins.
+          cat > build.gradle.kts <<'EOF'
+          buildscript {
+              dependencies {
+                  classpath(libs.kotlin.gradle)
+              }
+          }
+
+          plugins {
+              alias(mihonx.plugins.spotless)
+          }
+
+          val buildLogic: IncludedBuild = gradle.includedBuild("build-logic")
+          tasks {
+              listOf("clean", "spotlessApply", "spotlessCheck").forEach { task ->
+                  named(task) {
+                      dependsOn(buildLogic.task(":$task"))
+                  }
+              }
+          }
+          EOF
+
           # Fail early if the filtered Gradle project graph is incomplete or contains UI modules.
           expected_modules=(
             "core-metadata"
