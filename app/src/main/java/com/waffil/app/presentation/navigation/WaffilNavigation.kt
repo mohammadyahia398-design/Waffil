@@ -306,6 +306,7 @@ private fun SettingsScreen(container: AppContainer, settings: WaffilSettings, on
     var civitaiKey by rememberSaveable { mutableStateOf("") }
     var comfyToken by rememberSaveable { mutableStateOf("") }
     var openRouterModel by rememberSaveable(settings.openRouterModel) { mutableStateOf(settings.openRouterModel) }
+    var civitaiChatModel by rememberSaveable(settings.civitaiChatModel) { mutableStateOf(settings.civitaiChatModel) }
     var civitaiModel by rememberSaveable(settings.civitaiModelAir) { mutableStateOf(settings.civitaiModelAir) }
     var comfyUrl by rememberSaveable(settings.comfyUiBaseUrl) { mutableStateOf(settings.comfyUiBaseUrl) }
     var comfyWorkflow by rememberSaveable(settings.comfyUiWorkflowJson) { mutableStateOf(settings.comfyUiWorkflowJson) }
@@ -333,6 +334,9 @@ private fun SettingsScreen(container: AppContainer, settings: WaffilSettings, on
             ProviderChoice("OpenRouter", settings.chatProviderId == "openrouter") {
                 scope.launch { container.settingsRepository.updateChatProvider("openrouter") }
             }
+            ProviderChoice("Civitai", settings.chatProviderId == "civitai") {
+                scope.launch { container.settingsRepository.updateChatProvider("civitai") }
+            }
         }
         OutlinedTextField(geminiKey, { geminiKey = it }, Modifier.fillMaxWidth(), label = { Text("Gemini API key") }, visualTransformation = PasswordVisualTransformation())
         Button(onClick = { scope.launch { runCatching { container.settingsRepository.saveApiKey(geminiKey.trim()) }.onSuccess { geminiKey = ""; status = "Gemini key saved securely." }.onFailure { status = it.message } } }, enabled = geminiKey.isNotBlank()) { Text("Save Gemini key") }
@@ -347,6 +351,13 @@ private fun SettingsScreen(container: AppContainer, settings: WaffilSettings, on
                 }.onSuccess { openRouterKey = ""; status = "OpenRouter credentials and model saved." }.onFailure { status = it.message }
             }
         }, enabled = openRouterKey.isNotBlank()) { Text("Save OpenRouter settings") }
+        OutlinedTextField(civitaiChatModel, { civitaiChatModel = it }, Modifier.fillMaxWidth(), label = { Text("Civitai chat model") })
+        Button(onClick = {
+            scope.launch {
+                runCatching { container.settingsRepository.updateCivitaiChatModel(civitaiChatModel.trim()) }
+                    .onSuccess { status = "Civitai chat model saved." }.onFailure { status = it.message }
+            }
+        }) { Text("Save Civitai chat model") }
 
         Divider()
         Text("Image provider", style = MaterialTheme.typography.titleMedium)
@@ -361,13 +372,14 @@ private fun SettingsScreen(container: AppContainer, settings: WaffilSettings, on
                 scope.launch { container.settingsRepository.updateImageProvider("comfyui") }
             }
         }
-        OutlinedTextField(civitaiKey, { civitaiKey = it }, Modifier.fillMaxWidth(), label = { Text("Civitai API token") }, visualTransformation = PasswordVisualTransformation())
+        OutlinedTextField(civitaiKey, { civitaiKey = it }, Modifier.fillMaxWidth(), label = { Text("Civitai API token (shared by chat and images)") }, visualTransformation = PasswordVisualTransformation())
         OutlinedTextField(civitaiModel, { civitaiModel = it }, Modifier.fillMaxWidth(), label = { Text("Civitai model AIR URN") })
         Button(onClick = {
             scope.launch {
                 runCatching {
                     container.providerCredentialVault.add("civitai", "primary", civitaiKey.trim())
                     container.settingsRepository.updateCivitaiModelAir(civitaiModel.trim())
+                    container.settingsRepository.updateCivitaiChatModel(civitaiChatModel.trim())
                 }.onSuccess { civitaiKey = ""; status = "Civitai token and model saved securely." }.onFailure { status = it.message }
             }
         }, enabled = civitaiKey.isNotBlank()) { Text("Save Civitai settings") }
