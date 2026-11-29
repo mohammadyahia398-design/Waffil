@@ -12,6 +12,7 @@ import com.waffil.app.data.provider.ImageGenerationProvider
 import com.waffil.app.data.provider.ProviderRegistry
 import com.waffil.app.data.provider.RoutingChatProvider
 import com.waffil.app.data.provider.RoutingImageGenerationProvider
+import com.waffil.app.data.remote.CivitaiChatProvider
 import com.waffil.app.data.remote.CivitaiImageProvider
 import com.waffil.app.data.remote.ComfyUiImageProvider
 import com.waffil.app.data.remote.GeminiRemoteDataSource
@@ -52,6 +53,11 @@ class AppContainer(context: Context) {
         vault = providerCredentialVault,
         rotation = apiKeyRotationManager
     )
+    private val civitaiChatProvider = CivitaiChatProvider(
+        settings = settingsRepository,
+        vault = providerCredentialVault,
+        rotation = apiKeyRotationManager
+    )
     private val civitaiProvider = CivitaiImageProvider(
         settings = settingsRepository,
         vault = providerCredentialVault,
@@ -60,7 +66,7 @@ class AppContainer(context: Context) {
     private val comfyUiProvider = ComfyUiImageProvider(settingsRepository, providerCredentialVault)
 
     val providerRegistry = ProviderRegistry(
-        chatProviders = listOf<ChatProvider>(geminiProvider, openRouterProvider),
+        chatProviders = listOf<ChatProvider>(geminiProvider, openRouterProvider, civitaiChatProvider),
         imageProviders = listOf<ImageGenerationProvider>(
             geminiProvider,
             civitaiProvider,
