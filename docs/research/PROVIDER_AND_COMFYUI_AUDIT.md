@@ -42,14 +42,14 @@ Target baseline: main at 3711c84e8b60ce2f2c1b4257095d146f6f54b009
 
 ## Anime model candidates (license must be tracked per model)
 
-- CagliostroLab/Animagine XL 4.0: Hugging Face model card labels it OpenRAIL++; read the model card and license text before redistribution or commercial use.
+- CagliostroLab/Animagine XL 4.0: its model card specifies the original CreativeML Open RAIL++-M license (not merely a generic OpenRAIL label); it states private use, modification and distribution are permitted subject to its use restrictions and notice requirements.
 - 6chan/Pony-Diffusion-V6-XL: Hugging Face lists fair-ai-public-license-1.0-sd (FAIPL-1.0-SD); this is not interchangeable with OpenRAIL. Read the full license and model card before use.
 - Model weights, training data, custom nodes and workflow files have independent terms. A permissive license on a workflow does not grant rights to its model weights or custom nodes.
 - Prefer model sources with a clear upstream owner, explicit license file, model card, and checksum. Do not download arbitrary weight files from mirrors.
 
 ## API/auth contract findings
 
-- Gemini currently places its API key in the URL query string. The next adapter revision should prefer the documented API-key header so credentials are less likely to appear in URL logs.
+- Gemini currently placed its API key in the URL query string. The provider adapter now sends the key through the documented x-goog-api-key header, reducing exposure in URL logs.
 - OpenAI-compatible APIs commonly use `Authorization: Bearer <user-owned-key>`; base URL, model id and provider capabilities must be explicit configuration, not inferred from a key.
 - Comfy self-hosted proxy can use `Authorization: Bearer <configured-token>`.
 - A public repository containing a key or endpoint does not establish permission to use it. No leaked or third-party credentials are included.
