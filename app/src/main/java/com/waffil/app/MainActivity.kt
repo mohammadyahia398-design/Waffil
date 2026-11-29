@@ -5,22 +5,31 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.waffil.app.data.settings.SettingsRepository
+import com.waffil.app.data.settings.ThemeMode
 import com.waffil.app.ui.history.HistoryScreen
 import com.waffil.app.ui.library.LibraryScreen
 import com.waffil.app.ui.manga.MangaScreen
 import com.waffil.app.ui.reader.ReaderScreen
 import com.waffil.app.ui.settings.SettingsScreen
 import com.waffil.app.ui.theme.WaffilTheme
+import org.koin.android.ext.android.inject
 
 class MainActivity : ComponentActivity() {
+    private val settingsRepository: SettingsRepository by inject()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { WaffilTheme { WaffilRoot() } }
+        setContent {
+            val settings by settingsRepository.settings.collectAsState(initial = null)
+            WaffilTheme(mode = settings?.theme ?: ThemeMode.SYSTEM) { WaffilRoot() }
+        }
     }
 }
 
