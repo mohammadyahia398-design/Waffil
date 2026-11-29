@@ -35,7 +35,7 @@ fun WaffilNavigation(navController: NavHostController = rememberNavController())
                     "Image generation" to WaffilRoutes.IMAGE_GENERATION,
                     "Settings" to WaffilRoutes.SETTINGS
                 ),
-                onNavigate = navController::navigate
+                onNavigate = { route -> navController.navigate(route) }
             )
         }
         composable(WaffilRoutes.CHAT) {
