@@ -161,9 +161,9 @@ class ApiKeyRotationManager(
         val selected = index.list(providerId)
             .asSequence()
             .filter { it.providerId == providerId && it.enabled }
-            .sortedWith(compareBy<ProviderCredential> { it.lastUsedAtMillis }.thenBy { it.credentialId })
+            .sortedWith(compareByDescending<ProviderCredential> { it.lastUsedAtMillis }.thenBy { it.credentialId })
             .firstOrNull() ?: return null
-        val used = selected.copy(lastUsedAtMillis = now, consecutiveTransientFailures = 0)
+        val used = selected.copy(lastUsedAtMillis = now)
         index.update(used)
         return used
     }
