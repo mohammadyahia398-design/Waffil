@@ -124,8 +124,6 @@ jobs:
       - name: Build all selected engine modules
         working-directory: source
         shell: bash
-        env:
-          GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
         run: |
           set -euo pipefail
           ./gradlew --no-daemon --stacktrace \
