@@ -45,7 +45,7 @@ class CivitaiImageProvider(
             ?: throw IOException("The selected Civitai token is missing from secure storage.")
 
         val step = JSONObject()
-            .put("\\$type", "imageGen")
+            .put("\$type", "imageGen")
             .put("input", JSONObject()
                 .put("engine", "sdcpp")
                 .put("ecosystem", "sdxl")
