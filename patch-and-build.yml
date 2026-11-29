@@ -1,0 +1,207 @@
+name: Waffil Patch Apply and Build
+
+# الاستخدام: ارفع ملف باتش .zip داخل مجلد patches/ في فرع main
+# (مثال: patches/batch-03.zip) أو شغّل الـ workflow يدويًا مع اسم الملف.
+# الـ workflow: يفك الضغط -> يضع الملفات في مساراتها -> يبني -> يدمج في main فقط إذا نجح البناء.
+
+on:
+  push:
+    branches: [main]
+    paths: ["patches/*.zip"]
+  workflow_dispatch:
+    inputs:
+      patch_file:
+        description: "Patch zip path, e.g. patches/batch-03.zip"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: waffil-patch
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    name: Detect patch files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      found: ${{ steps.find.outputs.found }}
+      files: ${{ steps.find.outputs.files }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Find patch zips
+        id: find
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_FILE: ${{ inputs.patch_file }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          files=""
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            files="$INPUT_FILE"
+          elif [ -n "${BEFORE:-}" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE" 2>/dev/null; then
+            files="$(git diff --name-only --diff-filter=AM "$BEFORE" HEAD -- 'patches/*.zip' | sort | tr '\n' ' ')"
+          else
+            files="$(ls patches/*.zip 2>/dev/null | sort | tr '\n' ' ' || true)"
+          fi
+          files="$(echo "$files" | xargs || true)"
+          valid=""
+          for f in $files; do
+            if [[ "$f" =~ ^patches/[A-Za-z0-9._-]+\.zip$ ]] && [ -f "$f" ]; then
+              valid="$valid $f"
+            else
+              echo "::warning::Skipping invalid or missing patch name: $f"
+            fi
+          done
+          valid="$(echo "$valid" | xargs || true)"
+          if [ -z "$valid" ]; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No patch files to apply."
+          else
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "files=$valid" >> "$GITHUB_OUTPUT"
+            echo "Patches: $valid"
+          fi
+
+  apply-and-build:
+    name: Apply patch, build, merge on green
+    needs: detect
+    if: needs.detect.outputs.found == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      FILES: ${{ needs.detect.outputs.files }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Create patch branch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "BRANCH=patch/$(date -u +%Y%m%d-%H%M%S)-${GITHUB_RUN_ID}" >> "$GITHUB_ENV"
+
+      - name: Apply patches to correct paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          git checkout -b "$BRANCH"
+
+          # مسارات مسموحة فقط (لا يُسمح بتعديل .github/workflows من الباتش)
+          ALLOWED='^(app/|gradle/|docs/|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|README\.md$|DESIGN\.md$|\.gitignore$)'
+          bad() { echo "::error::$1"; exit 1; }
+
+          for zip in $FILES; do
+            echo "== $zip"
+            tmp="$(mktemp -d)"
+
+            # حماية من zip-slip والمسارات الخطرة
+            while IFS= read -r p; do
+              case "$p" in
+                /*|*..*|*\\*) bad "Unsafe path in $zip: $p" ;;
+              esac
+            done < <(unzip -Z1 "$zip")
+
+            unzip -q "$zip" -d "$tmp/x"
+            if find "$tmp/x" -type l | grep -q .; then
+              bad "Symlinks are not allowed in $zip"
+            fi
+
+            # إذا كان الباتش داخل مجلد جذر واحد (مثل Waffil/) نتجاوزه
+            root="$tmp/x"
+            mapfile -t top < <(ls -A "$root")
+            if [ "${#top[@]}" -eq 1 ] && [ -d "$root/${top[0]}" ] && ! [[ "${top[0]}" =~ ^(app|gradle|docs)$ ]]; then
+              root="$root/${top[0]}"
+            fi
+
+            count=0
+            while IFS= read -r f; do
+              rel="${f#./}"
+              if [ "$rel" = "_delete.txt" ]; then continue; fi
+              [[ "$rel" =~ $ALLOWED ]] || bad "Path not allowed: $rel"
+              install -D -m 0644 "$root/$rel" "$rel"
+              count=$((count + 1))
+            done < <(cd "$root" && find . -type f)
+
+            # حذف ملفات (اختياري): ضع أسطر المسارات في _delete.txt داخل الباتش
+            if [ -f "$root/_delete.txt" ]; then
+              while IFS= read -r d || [ -n "$d" ]; do
+                d="${d%$'\r'}"
+                [ -z "$d" ] && continue
+                case "$d" in /*|*..*) bad "Unsafe delete path: $d" ;; esac
+                [[ "$d" =~ $ALLOWED ]] || bad "Delete path not allowed: $d"
+                git rm -q -f --ignore-unmatch -- "$d"
+              done < "$root/_delete.txt"
+            fi
+
+            git rm -q -- "$zip"
+            echo "- \`$zip\`: $count file(s) applied" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+          git add -A
+          if git diff --cached --quiet; then
+            bad "Patch changed nothing."
+          fi
+          git commit -q -m "Apply patch: $FILES"
+          git push origin "$BRANCH"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Assemble debug APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Verify APK exists
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Waffil-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Merge into main (only after green build)
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git checkout main
+          git merge --ff-only "$BRANCH" || {
+            echo "::error::main changed during the build; fast-forward failed. Branch $BRANCH kept."
+            exit 1
+          }
+          git push origin main
+          git push origin --delete "$BRANCH"
+          echo "Build green. Merged into main." >> "$GITHUB_STEP_SUMMARY"
