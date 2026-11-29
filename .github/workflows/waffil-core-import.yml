@@ -209,10 +209,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          find mihon-source -type l -name gradle.lockfile -print -quit | grep -q . && {
+          if find mihon-source -type l -name gradle.lockfile -print -quit | grep -q .; then
             echo "::error::Lockfile artifact contains a symbolic link."
             exit 1
-          } || true
+          fi
           find mihon-source -type f -name gradle.lockfile -print -quit | grep -q .
 
       - name: Overlay prepared engine tree
