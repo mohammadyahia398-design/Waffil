@@ -9,6 +9,7 @@ import androidx.room.withTransaction
 import com.waffil.app.core.DispatcherProvider
 import com.waffil.app.data.db.ChapterDao
 import com.waffil.app.data.db.ChapterEntity
+import com.waffil.app.data.db.ComicType
 import com.waffil.app.data.db.HistoryRow
 import com.waffil.app.data.db.MangaDao
 import com.waffil.app.data.db.MangaEntity
@@ -31,6 +32,7 @@ import java.io.File
 private const val COVER_WIDTH = 360
 private const val ROOTS_PREFS = "waffil_folders"
 private const val ROOTS_KEY = "roots"
+private const val ROOT_TYPE_PREFIX = "type:"
 
 class OpenedChapter(
     val manga: MangaEntity,
@@ -62,8 +64,8 @@ class LibraryRepository(
     fun observeChapters(mangaId: Long): Flow<List<ChapterEntity>> = chapterDao.observeForManga(mangaId)
     fun observeHistory(): Flow<List<HistoryRow>> = chapterDao.observeHistory()
 
-    /** Each picked file becomes a title with one chapter. */
-    suspend fun addFiles(uris: List<Uri>): Result<ScanSummary> = withContext(io) {
+    /** Each picked file becomes a title with one chapter, filed under [type]. */
+    suspend fun addFiles(uris: List<Uri>, type: ComicType = ComicType.MANGA): Result<ScanSummary> = withContext(io) {
         runCatching {
             val scanned = uris.mapNotNull { uri ->
                 val name = displayName(uri) ?: uri.lastPathSegment ?: return@mapNotNull null
@@ -72,17 +74,18 @@ class LibraryRepository(
                 val chapter = ScannedChapter(uri.toString(), ChapterNames.stripExtension(name), ChapterNames.extension(name))
                 ScannedManga(uri.toString(), chapter.name, isFolder = false, chapters = listOf(chapter))
             }
-            importScanned(scanned)
+            importScanned(scanned, type)
         }
     }
 
-    /** A picked folder is remembered and scanned again on every refresh. */
-    suspend fun addFolder(treeUri: Uri): Result<ScanSummary> = withContext(io) {
+    /** A picked folder is remembered with its [type] and scanned again on every refresh. */
+    suspend fun addFolder(treeUri: Uri, type: ComicType = ComicType.MANGA): Result<ScanSummary> = withContext(io) {
         runCatching {
             context.contentResolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            val set = roots.getStringSet(ROOTS_KEY, emptySet()).orEmpty() + treeUri.toString()
-            roots.edit().putStringSet(ROOTS_KEY, set).apply()
-            importScanned(scanner.scanRoot(treeUri))
+            val root = treeUri.toString()
+            val set = roots.getStringSet(ROOTS_KEY, emptySet()).orEmpty() + root
+            roots.edit().putStringSet(ROOTS_KEY, set).putString(ROOT_TYPE_PREFIX + root, type.name).apply()
+            importScanned(scanner.scanRoot(treeUri), type)
         }
     }
 
@@ -92,8 +95,9 @@ class LibraryRepository(
             var failed = 0
             var total = ScanSummary(0, 0, 0)
             roots.getStringSet(ROOTS_KEY, emptySet()).orEmpty().forEach { root ->
+                val type = ComicType.of(roots.getString(ROOT_TYPE_PREFIX + root, null))
                 runCatching { scanner.scanRoot(Uri.parse(root)) }
-                    .onSuccess { total += importScanned(it) }
+                    .onSuccess { total += importScanned(it, type) }
                     .onFailure { failed++; Timber.w(it, "LibraryRepository: cannot scan $root") }
             }
             mangaDao.getFolders().forEach { manga ->
@@ -105,15 +109,18 @@ class LibraryRepository(
         }
     }
 
-    private suspend fun importScanned(scanned: List<ScannedManga>): ScanSummary {
+    private suspend fun importScanned(scanned: List<ScannedManga>, type: ComicType): ScanSummary {
         var titles = 0
         var chapters = 0
-        val defaultMode = settings.current().defaultReaderMode.name
+        val defaultMode = readerModeFor(type).name
         for (item in scanned) {
             var manga = mangaDao.getByUrl(item.url)
             if (manga == null) {
                 val id = mangaDao.insert(
-                    MangaEntity(url = item.url, title = item.title, isFolder = item.isFolder, readerMode = defaultMode, addedAt = System.currentTimeMillis())
+                    MangaEntity(
+                        url = item.url, title = item.title, isFolder = item.isFolder, readerMode = defaultMode,
+                        type = type.name, addedAt = System.currentTimeMillis(),
+                    )
                 )
                 manga = mangaDao.get(id) ?: continue
                 titles++
@@ -207,6 +214,14 @@ class LibraryRepository(
     suspend fun removeFromHistory(mangaId: Long) = withContext(io) { chapterDao.clearHistory(mangaId) }
     suspend fun setReaderMode(mangaId: Long, mode: ReaderMode) = withContext(io) { mangaDao.updateReaderMode(mangaId, mode.name) }
     suspend fun setFavorite(mangaId: Long, favorite: Boolean) = withContext(io) { mangaDao.updateFavorite(mangaId, favorite) }
+    /** Moves a title to another tab and switches it to that tab's reading mode. */
+    suspend fun setType(mangaId: Long, type: ComicType) =
+        withContext(io) { mangaDao.updateType(mangaId, type.name, readerModeFor(type).name) }
+
+    /** Manga follows the default mode from Settings; Manhwa and Manhua read as a vertical strip. */
+    private suspend fun readerModeFor(type: ComicType): ReaderMode =
+        if (type == ComicType.MANGA) settings.current().defaultReaderMode else type.defaultMode
+
     suspend fun setChapterSortDesc(mangaId: Long, desc: Boolean) = withContext(io) { mangaDao.updateChapterSort(mangaId, desc) }
     suspend fun setCategory(mangaId: Long, category: String?) =
         withContext(io) { mangaDao.updateCategory(mangaId, category?.trim()?.ifEmpty { null }) }

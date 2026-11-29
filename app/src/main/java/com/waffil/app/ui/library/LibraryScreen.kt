@@ -2,8 +2,10 @@ package com.waffil.app.ui.library
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +46,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -57,6 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.waffil.app.data.db.ComicType
 import com.waffil.app.data.db.MangaWithStats
 import com.waffil.app.ui.theme.Canvas
 import com.waffil.app.ui.theme.Green
@@ -89,12 +96,28 @@ fun LibraryScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var sortMenu by remember { mutableStateOf(false) }
+    // "files" or "folder" while the type dialog is open; the chosen type is kept until the picker returns.
+    var addRequest by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingType by rememberSaveable { mutableStateOf(ComicType.MANGA) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) viewModel.onAction(LibraryAction.AddFiles(uris))
+        if (uris.isNotEmpty()) viewModel.onAction(LibraryAction.AddFiles(uris, pendingType))
     }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) viewModel.onAction(LibraryAction.AddFolder(uri))
+        if (uri != null) viewModel.onAction(LibraryAction.AddFolder(uri, pendingType))
+    }
+    addRequest?.let { request ->
+        TypeDialog(
+            title = if (request == "folder") "Add folder as" else "Add files as",
+            initial = state.tab,
+            confirmLabel = if (request == "folder") "Choose folder" else "Choose files",
+            onConfirm = { type ->
+                addRequest = null
+                pendingType = type
+                if (request == "folder") folderPicker.launch(null) else picker.launch(arrayOf("*/*"))
+            },
+            onDismiss = { addRequest = null },
+        )
     }
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -107,45 +130,48 @@ fun LibraryScreen(
         containerColor = Canvas,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("WAFFIL", fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp, color = Ink)
-                        Text("YOUR PERSONAL COMIC SHELF", fontSize = 9.sp, letterSpacing = 1.5.sp, color = Muted)
-                    }
-                },
-                actions = {
-                    IconButton(onClick = onOpenHistory) {
-                        Icon(Icons.Outlined.History, contentDescription = "History", tint = Green)
-                    }
-                    if (state.isScanning) {
-                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(20.dp), color = Green, strokeWidth = 2.dp)
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("WAFFIL", fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp, color = Ink)
+                            Text("YOUR PERSONAL COMIC SHELF", fontSize = 9.sp, letterSpacing = 1.5.sp, color = Muted)
                         }
-                    } else {
-                        IconButton(onClick = { viewModel.onAction(LibraryAction.Refresh) }) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = "Refresh library", tint = Green)
+                    },
+                    actions = {
+                        IconButton(onClick = onOpenHistory) {
+                            Icon(Icons.Outlined.History, contentDescription = "History", tint = Green)
                         }
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Green)
-                    }
-                    Box {
-                        IconButton(onClick = { sortMenu = true }) {
-                            Icon(Icons.Outlined.Sort, contentDescription = "Sort", tint = Green)
-                        }
-                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                            SortOrder.entries.forEach { order ->
-                                DropdownMenuItem(
-                                    text = { Text(order.label, fontWeight = if (order == state.sort) FontWeight.Bold else FontWeight.Normal) },
-                                    onClick = { sortMenu = false; viewModel.onAction(LibraryAction.SetSort(order)) },
-                                )
+                        if (state.isScanning) {
+                            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(Modifier.size(20.dp), color = Green, strokeWidth = 2.dp)
+                            }
+                        } else {
+                            IconButton(onClick = { viewModel.onAction(LibraryAction.Refresh) }) {
+                                Icon(Icons.Outlined.Refresh, contentDescription = "Refresh library", tint = Green)
                             }
                         }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Canvas),
-            )
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Green)
+                        }
+                        Box {
+                            IconButton(onClick = { sortMenu = true }) {
+                                Icon(Icons.Outlined.Sort, contentDescription = "Sort", tint = Green)
+                            }
+                            DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                                SortOrder.entries.forEach { order ->
+                                    DropdownMenuItem(
+                                        text = { Text(order.label, fontWeight = if (order == state.sort) FontWeight.Bold else FontWeight.Normal) },
+                                        onClick = { sortMenu = false; viewModel.onAction(LibraryAction.SetSort(order)) },
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Canvas),
+                )
+                TypeTabs(state, onSelect = { viewModel.onAction(LibraryAction.SetTab(it)) })
+            }
         },
     ) { padding ->
         LazyVerticalGrid(
@@ -157,8 +183,8 @@ fun LibraryScreen(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Hero(
                     count = state.items.size,
-                    onAddFiles = { picker.launch(arrayOf("*/*")) },
-                    onAddFolder = { folderPicker.launch(null) },
+                    onAddFiles = { addRequest = "files" },
+                    onAddFolder = { addRequest = "folder" },
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -177,8 +203,11 @@ fun LibraryScreen(
             if (state.visibleItems.isEmpty() && !state.isLoading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        if (state.items.isEmpty()) "Your shelf is waiting. Add files, or a folder where each sub-folder is a series."
-                        else "Nothing matches this filter.",
+                        when {
+                            state.items.isEmpty() -> "Your shelf is waiting. Add files, or a folder where each sub-folder is a series."
+                            state.tabCounts[state.tab] == 0 -> "No ${state.tab.label} yet. Add a folder or files and choose ${state.tab.label}."
+                            else -> "Nothing matches this filter."
+                        },
                         color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 24.dp),
                     )
                 }
@@ -189,6 +218,58 @@ fun LibraryScreen(
             item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(24.dp)) }
         }
     }
+}
+
+@Composable
+private fun TypeTabs(state: LibraryState, onSelect: (ComicType) -> Unit) {
+    val types = ComicType.entries
+    TabRow(selectedTabIndex = types.indexOf(state.tab), containerColor = Canvas, contentColor = Green) {
+        types.forEach { type ->
+            val selected = type == state.tab
+            Tab(
+                selected = selected,
+                onClick = { onSelect(type) },
+                text = {
+                    Text(
+                        "${type.label} ${state.tabCounts[type] ?: 0}",
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (selected) Green else Muted,
+                    )
+                },
+            )
+        }
+    }
+}
+
+/** Picks Manga, Manhwa or Manhua. */
+@Composable
+private fun TypeDialog(
+    title: String,
+    initial: ComicType,
+    confirmLabel: String,
+    onConfirm: (ComicType) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selected by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                ComicType.entries.forEach { type ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { selected = type }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = selected == type, onClick = { selected = type })
+                        Text(type.label, color = Ink)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(selected) }) { Text(confirmLabel) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -234,13 +315,15 @@ private fun Hero(count: Int, onAddFiles: () -> Unit, onAddFolder: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MangaTile(item: MangaWithStats, onOpen: () -> Unit, onAction: (LibraryAction) -> Unit) {
     val manga = item.manga
     var menu by remember { mutableStateOf(false) }
     var categoryDialog by remember { mutableStateOf(false) }
+    var typeDialog by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+    Column(Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { menu = true })) {
         Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(RoundedCornerShape(14.dp)).background(Mint)) {
             if (manga.coverPath != null) {
                 AsyncImage(
@@ -271,6 +354,7 @@ private fun MangaTile(item: MangaWithStats, onOpen: () -> Unit, onAction: (Libra
                         text = { Text(if (manga.favorite) "Remove favorite" else "Add to favorites") },
                         onClick = { menu = false; onAction(LibraryAction.ToggleFavorite(item)) },
                     )
+                    DropdownMenuItem(text = { Text("Set type") }, onClick = { menu = false; typeDialog = true })
                     DropdownMenuItem(text = { Text("Set category") }, onClick = { menu = false; categoryDialog = true })
                     DropdownMenuItem(text = { Text("Remove from Waffil") }, onClick = { menu = false; onAction(LibraryAction.Remove(manga.id)) })
                 }
@@ -283,12 +367,22 @@ private fun MangaTile(item: MangaWithStats, onOpen: () -> Unit, onAction: (Libra
         )
     }
 
+    if (typeDialog) {
+        TypeDialog(
+            title = "Type",
+            initial = ComicType.of(manga.type),
+            confirmLabel = "Save",
+            onConfirm = { type -> typeDialog = false; onAction(LibraryAction.SetType(manga.id, type)) },
+            onDismiss = { typeDialog = false },
+        )
+    }
+
     if (categoryDialog) {
         var text by remember { mutableStateOf(manga.category.orEmpty()) }
         AlertDialog(
             onDismissRequest = { categoryDialog = false },
             title = { Text("Category") },
-            text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, placeholder = { Text("e.g. Manhwa") }) },
+            text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, placeholder = { Text("e.g. Action") }) },
             confirmButton = {
                 TextButton(onClick = { categoryDialog = false; onAction(LibraryAction.SetCategory(manga.id, text)) }) { Text("Save") }
             },

@@ -1,13 +1,14 @@
 package com.waffil.app.data.backup
 
 import com.waffil.app.data.db.ChapterEntity
+import com.waffil.app.data.db.ComicType
 import com.waffil.app.data.db.MangaEntity
 import com.waffil.app.data.db.ReaderMode
 import com.waffil.app.data.settings.Settings
 import org.json.JSONArray
 import org.json.JSONObject
 
-const val BACKUP_VERSION = 2
+const val BACKUP_VERSION = 3
 
 data class BackupChapter(
     val uri: String,
@@ -26,11 +27,13 @@ data class BackupManga(
     val category: String?,
     val readerMode: String,
     val chapters: List<BackupChapter>,
+    /** Null in backups made before library tabs; the title then keeps its current tab. */
+    val type: String? = null,
 )
 
 data class BackupData(val version: Int, val settings: Settings, val manga: List<BackupManga>)
 
-data class MangaRestore(val id: Long, val favorite: Boolean, val category: String?, val readerMode: String)
+data class MangaRestore(val id: Long, val favorite: Boolean, val category: String?, val readerMode: String, val type: String)
 
 data class ChapterRestore(val id: Long, val lastPage: Int, val lastReadAt: Long?, val read: Boolean, val bookmark: Boolean)
 
@@ -48,7 +51,7 @@ object BackupCodec {
                     array.put(
                         JSONObject()
                             .put("url", m.url).put("title", m.title).put("favorite", m.favorite)
-                            .put("category", m.category ?: JSONObject.NULL).put("readerMode", m.readerMode)
+                            .put("category", m.category ?: JSONObject.NULL).put("readerMode", m.readerMode).put("type", m.type)
                             .put("chapters", JSONArray().also { list ->
                                 byManga[m.id].orEmpty().sortedBy { it.sortIndex }.forEach { c ->
                                     list.put(
@@ -87,6 +90,7 @@ object BackupCodec {
             favorite = o.optBoolean("favorite", false),
             category = o.nullableString("category"),
             readerMode = o.optString("readerMode", ReaderMode.PAGED_RTL.name),
+            type = if (o.has("type")) ComicType.of(o.optString("type")).name else null,
             chapters = (0 until chapters.length()).map { j ->
                 val c = chapters.getJSONObject(j)
                 BackupChapter(
@@ -147,7 +151,7 @@ object BackupCodec {
                 skipped++
                 continue
             }
-            mangaUpdates += MangaRestore(m.id, b.favorite || m.favorite, b.category ?: m.category, b.readerMode)
+            mangaUpdates += MangaRestore(m.id, b.favorite || m.favorite, b.category ?: m.category, b.readerMode, b.type ?: m.type)
             val own = chaptersByManga[m.id].orEmpty()
             for (bc in b.chapters) {
                 val c = chaptersByUri[bc.uri]?.takeIf { it.mangaId == m.id }

@@ -3,14 +3,15 @@ package com.waffil.app
 import com.google.common.truth.Truth.assertThat
 import com.waffil.app.data.backup.BackupCodec
 import com.waffil.app.data.db.ChapterEntity
+import com.waffil.app.data.db.ComicType
 import com.waffil.app.data.db.MangaEntity
 import com.waffil.app.data.db.ReaderMode
 import com.waffil.app.data.settings.Settings
 import org.junit.Test
 
 class BackupCodecTest {
-    private fun manga(id: Long, title: String, url: String = "content://m$id", fav: Boolean = false, cat: String? = null) =
-        MangaEntity(id = id, url = url, title = title, favorite = fav, category = cat, addedAt = 1)
+    private fun manga(id: Long, title: String, url: String = "content://m$id", fav: Boolean = false, cat: String? = null, type: ComicType = ComicType.MANGA) =
+        MangaEntity(id = id, url = url, title = title, favorite = fav, category = cat, type = type.name, addedAt = 1)
 
     private fun chapter(id: Long, mangaId: Long, name: String, uri: String = "content://c$id", page: Int = 0, at: Long? = null, read: Boolean = false) =
         ChapterEntity(id = id, mangaId = mangaId, uri = uri, name = name, format = "cbz", lastPage = page, lastReadAt = at, read = read, addedAt = 1)
@@ -74,5 +75,26 @@ class BackupCodecTest {
         assertThat(m.chapters.single().lastPage).isEqualTo(3)
         val plan = BackupCodec.planRestore(listOf(manga(1, "Solo", url = "content://a")), listOf(chapter(1, 1, "Solo", uri = "content://a")), decoded.manga)
         assertThat(plan.chapters.single().lastPage).isEqualTo(3)
+    }
+
+    @Test
+    fun typeIsSavedAndRestored() {
+        val backup = BackupCodec.decode(
+            BackupCodec.encode(listOf(manga(1, "Solo", type = ComicType.MANHWA)), emptyList(), Settings())
+        ).manga
+        assertThat(backup.single().type).isEqualTo("MANHWA")
+        val plan = BackupCodec.planRestore(listOf(manga(4, "Solo")), emptyList(), backup)
+        assertThat(plan.manga.single().type).isEqualTo("MANHWA")
+    }
+
+    @Test
+    fun backupWithoutTypeKeepsCurrentTab() {
+        val v2 = """
+            {"version":2,"settings":{},"manga":[{"url":"content://a","title":"Solo","favorite":false,"category":null,"readerMode":"WEBTOON","chapters":[]}]}
+        """.trimIndent()
+        val backup = BackupCodec.decode(v2).manga
+        assertThat(backup.single().type).isNull()
+        val plan = BackupCodec.planRestore(listOf(manga(4, "Solo", url = "content://a", type = ComicType.MANHUA)), emptyList(), backup)
+        assertThat(plan.manga.single().type).isEqualTo("MANHUA")
     }
 }

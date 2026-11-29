@@ -1,5 +1,6 @@
 package com.waffil.app.ui.library
 
+import com.waffil.app.data.db.ComicType
 import com.waffil.app.data.db.MangaWithStats
 import com.waffil.app.data.source.PageNames
 
@@ -17,9 +18,11 @@ fun applyLibraryFilters(
     query: String,
     category: CategoryFilter,
     sort: SortOrder,
+    type: ComicType? = null,
 ): List<MangaWithStats> {
     val filtered = items.filter { item ->
         val m = item.manga
+        if (type != null && ComicType.of(m.type) != type) return@filter false
         val matchesCategory = when (category) {
             CategoryFilter.All -> true
             CategoryFilter.Favorites -> m.favorite
@@ -35,3 +38,7 @@ fun applyLibraryFilters(
         SortOrder.TITLE -> filtered.sortedWith { a, b -> PageNames.compareNatural(a.manga.title.lowercase(), b.manga.title.lowercase()) }
     }
 }
+
+/** Number of titles in each library tab. */
+fun countByType(items: List<MangaWithStats>): Map<ComicType, Int> =
+    ComicType.entries.associateWith { type -> items.count { ComicType.of(it.manga.type) == type } }

@@ -8,6 +8,17 @@ import androidx.room.PrimaryKey
 
 enum class ReaderMode { PAGED_RTL, PAGED_LTR, WEBTOON }
 
+/** Library tab of a title. New titles of a type open in [defaultMode]. */
+enum class ComicType(val label: String, val defaultMode: ReaderMode) {
+    MANGA("Manga", ReaderMode.PAGED_RTL),
+    MANHWA("Manhwa", ReaderMode.WEBTOON),
+    MANHUA("Manhua", ReaderMode.WEBTOON);
+
+    companion object {
+        fun of(name: String?): ComicType = entries.firstOrNull { it.name == name } ?: MANGA
+    }
+}
+
 const val LOCAL_SOURCE = "local"
 const val FOLDER_FORMAT = "folder"
 
@@ -30,6 +41,7 @@ data class MangaEntity(
     val chapterSortDesc: Boolean = false,
     val addedAt: Long,
     val lastReadAt: Long? = null,
+    val type: String = ComicType.MANGA.name,
 )
 
 @Entity(

@@ -5,6 +5,7 @@ import com.waffil.app.core.DefaultDispatcherProvider
 import com.waffil.app.core.DispatcherProvider
 import com.waffil.app.data.backup.BackupRepository
 import com.waffil.app.data.db.MIGRATION_1_2
+import com.waffil.app.data.db.MIGRATION_2_3
 import com.waffil.app.data.db.WaffilDatabase
 import com.waffil.app.data.repository.LibraryRepository
 import com.waffil.app.data.settings.SettingsRepository
@@ -27,7 +28,7 @@ val dispatcherModule = module {
 val databaseModule = module {
     single {
         Room.databaseBuilder(androidContext(), WaffilDatabase::class.java, "waffil.db")
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
     }
 }

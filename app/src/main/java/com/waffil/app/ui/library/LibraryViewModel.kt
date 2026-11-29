@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.waffil.app.core.DispatcherProvider
+import com.waffil.app.data.db.ComicType
 import com.waffil.app.data.db.MangaWithStats
 import com.waffil.app.data.repository.LibraryRepository
 import com.waffil.app.data.repository.ScanSummary
@@ -22,15 +23,20 @@ data class LibraryState(
     val query: String = "",
     val category: CategoryFilter = CategoryFilter.All,
     val sort: SortOrder = SortOrder.RECENT,
+    val tab: ComicType = ComicType.MANGA,
     val message: String? = null,
 ) {
-    val visibleItems: List<MangaWithStats> get() = applyLibraryFilters(items, query, category, sort)
-    val categories: List<String> get() = items.mapNotNull { it.manga.category }.distinct().sorted()
+    private val tabItems: List<MangaWithStats> get() = items.filter { ComicType.of(it.manga.type) == tab }
+    val visibleItems: List<MangaWithStats> get() = applyLibraryFilters(tabItems, query, category, sort)
+    val categories: List<String> get() = tabItems.mapNotNull { it.manga.category }.distinct().sorted()
+    val tabCounts: Map<ComicType, Int> get() = countByType(items)
 }
 
 sealed interface LibraryAction {
-    data class AddFiles(val uris: List<Uri>) : LibraryAction
-    data class AddFolder(val treeUri: Uri) : LibraryAction
+    data class AddFiles(val uris: List<Uri>, val type: ComicType) : LibraryAction
+    data class AddFolder(val treeUri: Uri, val type: ComicType) : LibraryAction
+    data class SetTab(val tab: ComicType) : LibraryAction
+    data class SetType(val mangaId: Long, val type: ComicType) : LibraryAction
     data object Refresh : LibraryAction
     data class Remove(val mangaId: Long) : LibraryAction
     data class ToggleFavorite(val item: MangaWithStats) : LibraryAction
@@ -69,8 +75,16 @@ class LibraryViewModel(
 
     fun onAction(action: LibraryAction) {
         when (action) {
-            is LibraryAction.AddFiles -> scan { repository.addFiles(action.uris) }
-            is LibraryAction.AddFolder -> scan { repository.addFolder(action.treeUri) }
+            is LibraryAction.AddFiles -> {
+                _state.update { it.copy(tab = action.type) }
+                scan { repository.addFiles(action.uris, action.type) }
+            }
+            is LibraryAction.AddFolder -> {
+                _state.update { it.copy(tab = action.type) }
+                scan { repository.addFolder(action.treeUri, action.type) }
+            }
+            is LibraryAction.SetTab -> _state.update { it.copy(tab = action.tab, category = CategoryFilter.All) }
+            is LibraryAction.SetType -> launchIo { repository.setType(action.mangaId, action.type) }
             LibraryAction.Refresh -> scan { repository.refresh() }
             is LibraryAction.Remove -> launchIo { repository.remove(action.mangaId) }
             is LibraryAction.ToggleFavorite -> launchIo { repository.setFavorite(action.item.manga.id, !action.item.manga.favorite) }

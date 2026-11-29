@@ -5,7 +5,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [MangaEntity::class, ChapterEntity::class], version = 2, exportSchema = false)
+@Database(entities = [MangaEntity::class, ChapterEntity::class], version = 3, exportSchema = false)
 abstract class WaffilDatabase : RoomDatabase() {
     abstract fun mangaDao(): MangaDao
     abstract fun chapterDao(): ChapterDao
@@ -41,4 +41,17 @@ internal val MIGRATION_1_2_SQL = listOf(
         "SELECT `id`, `id`, `uri`, `title`, `format`, -1, 0, `pageCount`, `lastPage`, " +
         "CASE WHEN `pageCount` > 0 AND `lastPage` >= `pageCount` - 1 THEN 1 ELSE 0 END, 0, `addedAt`, `lastReadAt` FROM `books`",
     "DROP TABLE `books`",
+)
+
+/** Adds the library tab of each title. Titles filed under a "Manhwa" or "Manhua" category start in that tab. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_2_3_SQL.forEach(db::execSQL)
+    }
+}
+
+internal val MIGRATION_2_3_SQL = listOf(
+    "ALTER TABLE `manga` ADD COLUMN `type` TEXT NOT NULL DEFAULT 'MANGA'",
+    "UPDATE `manga` SET `type` = 'MANHWA' WHERE LOWER(TRIM(`category`)) = 'manhwa'",
+    "UPDATE `manga` SET `type` = 'MANHUA' WHERE LOWER(TRIM(`category`)) = 'manhua'",
 )

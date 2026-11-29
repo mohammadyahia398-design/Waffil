@@ -51,14 +51,17 @@ interface MangaDao {
     @Query("UPDATE manga SET category = :category WHERE id = :id")
     suspend fun updateCategory(id: Long, category: String?)
 
+    @Query("UPDATE manga SET type = :type, readerMode = :mode WHERE id = :id")
+    suspend fun updateType(id: Long, type: String, mode: String)
+
     @Query("UPDATE manga SET chapterSortDesc = :desc WHERE id = :id")
     suspend fun updateChapterSort(id: Long, desc: Boolean)
 
     @Query("UPDATE manga SET lastReadAt = :at WHERE id = :id")
     suspend fun updateLastRead(id: Long, at: Long?)
 
-    @Query("UPDATE manga SET favorite = :favorite, category = :category, readerMode = :mode WHERE id = :id")
-    suspend fun updateFromBackup(id: Long, favorite: Boolean, category: String?, mode: String)
+    @Query("UPDATE manga SET favorite = :favorite, category = :category, readerMode = :mode, type = :type WHERE id = :id")
+    suspend fun updateFromBackup(id: Long, favorite: Boolean, category: String?, mode: String, type: String)
 }
 
 @Dao

@@ -35,7 +35,7 @@ class BackupRepository(
             val backup = BackupCodec.decode(text)
             val plan = BackupCodec.planRestore(db.mangaDao().getAll(), db.chapterDao().getAll(), backup.manga)
             db.withTransaction {
-                plan.manga.forEach { db.mangaDao().updateFromBackup(it.id, it.favorite, it.category, it.readerMode) }
+                plan.manga.forEach { db.mangaDao().updateFromBackup(it.id, it.favorite, it.category, it.readerMode, it.type) }
                 plan.chapters.forEach { db.chapterDao().updateFromBackup(it.id, it.lastPage, it.lastReadAt, it.read, it.bookmark) }
             }
             settings.setDefaultReaderMode(backup.settings.defaultReaderMode)
