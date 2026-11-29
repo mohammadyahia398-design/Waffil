@@ -1,0 +1,24 @@
+name: Import Mihon into Waffil
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/import-mihon.yml
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone the complete Mihon main history
+        run: |
+          git clone --single-branch --branch main https://github.com/mihonapp/mihon.git source
+          cd source
+          git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin HEAD:main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
