@@ -2,6 +2,9 @@ name: Import Waffil Core from Mihon
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: write
@@ -25,10 +28,7 @@ jobs:
       - name: Keep engine modules only
         working-directory: source
         run: |
-          cp "$GITHUB_WORKSPACE/.github/workflows/import-mihon.yml" /tmp/import-mihon.yml
           git rm -r --ignore-unmatch app baseline-profile presentation-core presentation-widget icons core/navigation telemetry fastlane .github
-          mkdir -p .github/workflows
-          cp /tmp/import-mihon.yml .github/workflows/import-mihon.yml
           cat > settings.gradle.kts <<'EOF'
           pluginManagement {
               includeBuild("gradle/build-logic")
