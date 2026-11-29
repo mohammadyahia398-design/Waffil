@@ -72,7 +72,7 @@ class GeminiRemoteDataSource(
             ?: throw IllegalStateException("Add an authorized Gemini API key in Settings first.")
 
         val contents = JSONArray()
-        messages.forEach { message ->
+        messages.filter { it.role != "system" }.forEach { message ->
             val role = if (message.role == "assistant" || message.role == "model") "model" else "user"
             contents.put(
                 JSONObject().put("role", role)
@@ -87,6 +87,10 @@ class GeminiRemoteDataSource(
         val bodyJson = JSONObject()
             .put("contents", contents)
             .put("generationConfig", generationConfig)
+        val systemText = messages.filter { it.role == "system" }.joinToString("\\n") { it.text }
+        if (systemText.isNotBlank()) {
+            bodyJson.put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemText))))
+        }
 
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         val request = Request.Builder()
