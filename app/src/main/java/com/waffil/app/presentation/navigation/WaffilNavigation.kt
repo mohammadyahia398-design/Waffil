@@ -1,20 +1,54 @@
 package com.waffil.app.presentation.navigation
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Divider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.waffil.app.data.local.entity.MessageEntity
+import com.waffil.app.data.remote.GeneratedImage
+import com.waffil.app.data.settings.WaffilSettings
+import com.waffil.app.di.AppContainer
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 
 object WaffilRoutes {
     const val HOME = "home"
@@ -24,63 +58,318 @@ object WaffilRoutes {
 }
 
 @Composable
-fun WaffilNavigation(navController: NavHostController = rememberNavController()) {
+fun WaffilNavigation(
+    container: AppContainer,
+    navController: NavHostController = rememberNavController()
+) {
+    val settings by container.settingsRepository.settings.collectAsState(
+        initial = WaffilSettings("gemini-2.5-flash", "gemini-3.1-flash-image")
+    )
+    if (!settings.adultModeEnabled) {
+        AdultConsentScreen(
+            onAccept = { scope ->
+                scope.launch { container.settingsRepository.setAdultModeEnabled(true) }
+            }
+        )
+        return
+    }
+
     NavHost(navController = navController, startDestination = WaffilRoutes.HOME) {
         composable(WaffilRoutes.HOME) {
-            PlaceholderScreen(
-                title = "Waffil",
-                description = "Core services are connected. The visual interface will be designed later.",
-                actions = listOf(
-                    "Chat" to WaffilRoutes.CHAT,
-                    "Image generation" to WaffilRoutes.IMAGE_GENERATION,
-                    "Settings" to WaffilRoutes.SETTINGS
-                ),
-                onNavigate = { route -> navController.navigate(route) }
+            HomeScreen(
+                settings = settings,
+                onChat = { navController.navigate(WaffilRoutes.CHAT) },
+                onImages = { navController.navigate(WaffilRoutes.IMAGE_GENERATION) },
+                onSettings = { navController.navigate(WaffilRoutes.SETTINGS) }
             )
         }
         composable(WaffilRoutes.CHAT) {
-            PlaceholderScreen(
-                title = "Chat service",
-                description = "Gemini chat repository is ready for the chat interface.",
-                onNavigate = { navController.navigate(WaffilRoutes.HOME) }
-            )
+            ChatScreen(container = container, onBack = { navController.popBackStack() })
         }
         composable(WaffilRoutes.IMAGE_GENERATION) {
-            PlaceholderScreen(
-                title = "Image generation",
-                description = "Gemini image generation repository is ready for the image interface.",
-                onNavigate = { navController.navigate(WaffilRoutes.HOME) }
-            )
+            ImageScreen(container = container, onBack = { navController.popBackStack() })
         }
         composable(WaffilRoutes.SETTINGS) {
-            PlaceholderScreen(
-                title = "Settings",
-                description = "Settings and encrypted API-key storage are connected.",
-                onNavigate = { navController.navigate(WaffilRoutes.HOME) }
-            )
+            SettingsScreen(container = container, settings = settings, onBack = { navController.popBackStack() })
         }
     }
 }
 
 @Composable
-private fun PlaceholderScreen(
-    title: String,
-    description: String,
-    actions: List<Pair<String, String>> = emptyList(),
-    onNavigate: (String) -> Unit
+private fun AdultConsentScreen(onAccept: (kotlinx.coroutines.CoroutineScope) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var confirmed by rememberSaveable { mutableStateOf(false) }
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.Start
+    ) {
+        Text("Waffil — Adult access", style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(12.dp))
+        Text("This app can connect to image and chat services that may support mature fictional content. You must be 18 or older. Provider rules, local laws and model licenses still apply.")
+        Spacer(Modifier.height(8.dp))
+        Text("Only fictional adult characters or consenting adults are allowed. Content involving minors or sexual imagery of real people without consent is prohibited.")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = confirmed, onCheckedChange = { confirmed = it })
+            Text("I confirm that I am 18 or older.")
+        }
+        Button(
+            onClick = { onAccept(scope) },
+            enabled = confirmed,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Continue") }
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    settings: WaffilSettings,
+    onChat: () -> Unit,
+    onImages: () -> Unit,
+    onSettings: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(title, style = MaterialTheme.typography.headlineMedium)
-        Text(description, style = MaterialTheme.typography.bodyMedium)
-        actions.forEach { (label, route) ->
-            Button(onClick = { onNavigate(route) }) { Text(label) }
+        Text("Waffil", style = MaterialTheme.typography.headlineLarge)
+        Text("Private AI chat and image studio", style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onChat, modifier = Modifier.fillMaxWidth()) { Text("Start a conversation") }
+        Button(onClick = onImages, modifier = Modifier.fillMaxWidth()) { Text("Generate an image") }
+        OutlinedButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) { Text("Providers and settings") }
+        Spacer(Modifier.height(16.dp))
+        Text("Chat: ${settings.chatProviderId} • Images: ${settings.imageProviderId}")
+    }
+}
+
+@Composable
+private fun ChatScreen(container: AppContainer, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var conversationId by rememberSaveable { mutableStateOf<String?>(null) }
+    var prompt by rememberSaveable { mutableStateOf("") }
+    var busy by rememberSaveable { mutableStateOf(false) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        if (conversationId == null) conversationId = container.conversationRepository.createConversation()
+    }
+    val messageFlow = remember(conversationId) {
+        conversationId?.let { container.conversationRepository.observeMessages(it) } ?: flowOf(emptyList())
+    }
+    val messages by messageFlow.collectAsState(initial = emptyList())
+
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = onBack) { Text("Back") }
+            Text("  AI conversation", style = MaterialTheme.typography.titleLarge)
         }
-        if (actions.isEmpty()) {
-            Button(onClick = { onNavigate(WaffilRoutes.HOME) }) { Text("Back") }
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(messages, key = { it.id }) { message -> MessageBubble(message) }
+        }
+        if (busy) Text("Generating response…")
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        OutlinedTextField(
+            value = prompt,
+            onValueChange = { prompt = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Write your message") },
+            minLines = 2,
+            maxLines = 5
+        )
+        Button(
+            enabled = !busy && prompt.isNotBlank() && conversationId != null,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                val id = conversationId ?: return@Button
+                val text = prompt.trim()
+                prompt = ""
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        container.chatRepository.sendMessage(id, text)
+                    } catch (e: Exception) {
+                        error = e.message ?: "Unable to send message."
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
+        ) { Text("Send") }
+    }
+}
+
+@Composable
+private fun MessageBubble(message: MessageEntity) {
+    Surface(
+        color = if (message.role == "assistant") MaterialTheme.colorScheme.surfaceVariant
+        else MaterialTheme.colorScheme.primaryContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text(if (message.role == "assistant") "Waffil" else "You", style = MaterialTheme.typography.labelMedium)
+            Text(message.content)
         }
     }
+}
+
+@Composable
+private fun ImageScreen(container: AppContainer, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var prompt by rememberSaveable { mutableStateOf("") }
+    var busy by rememberSaveable { mutableStateOf(false) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var generated by remember { mutableStateOf<GeneratedImage?>(null) }
+    val bitmap = remember(generated) {
+        generated?.bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+    }
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = onBack) { Text("Back") }
+            Text("  Image generation", style = MaterialTheme.typography.titleLarge)
+        }
+        OutlinedTextField(
+            value = prompt,
+            onValueChange = { prompt = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Describe the image") },
+            minLines = 3,
+            maxLines = 7
+        )
+        Button(
+            enabled = !busy && prompt.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                val text = prompt.trim()
+                busy = true
+                error = null
+                generated = null
+                scope.launch {
+                    try {
+                        generated = container.imageGenerationRepository.generate(text)
+                    } catch (e: Exception) {
+                        error = e.message ?: "Image generation failed."
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
+        ) { Text(if (busy) "Generating…" else "Generate image") }
+        if (busy) Text("The selected image provider is processing your request.")
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        bitmap?.let {
+            Image(bitmap = it, contentDescription = "Generated image", modifier = Modifier.fillMaxWidth().weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(container: AppContainer, settings: WaffilSettings, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var geminiKey by rememberSaveable { mutableStateOf("") }
+    var openRouterKey by rememberSaveable { mutableStateOf("") }
+    var civitaiKey by rememberSaveable { mutableStateOf("") }
+    var comfyToken by rememberSaveable { mutableStateOf("") }
+    var openRouterModel by rememberSaveable(settings.openRouterModel) { mutableStateOf(settings.openRouterModel) }
+    var civitaiModel by rememberSaveable(settings.civitaiModelAir) { mutableStateOf(settings.civitaiModelAir) }
+    var comfyUrl by rememberSaveable(settings.comfyUiBaseUrl) { mutableStateOf(settings.comfyUiBaseUrl) }
+    var comfyWorkflow by rememberSaveable(settings.comfyUiWorkflowJson) { mutableStateOf(settings.comfyUiWorkflowJson) }
+    var comfyNode by rememberSaveable(settings.comfyUiPositivePromptNode) { mutableStateOf(settings.comfyUiPositivePromptNode) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = onBack) { Text("Back") }
+            Text("  Provider settings", style = MaterialTheme.typography.titleLarge)
+        }
+        Text("Chat provider", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ProviderChoice("Gemini", settings.chatProviderId == "gemini") {
+                scope.launch { container.settingsRepository.updateChatProvider("gemini") }
+            }
+            ProviderChoice("OpenRouter", settings.chatProviderId == "openrouter") {
+                scope.launch { container.settingsRepository.updateChatProvider("openrouter") }
+            }
+        }
+        OutlinedTextField(geminiKey, { geminiKey = it }, Modifier.fillMaxWidth(), label = { Text("Gemini API key") }, visualTransformation = PasswordVisualTransformation())
+        Button(onClick = { scope.launch { runCatching { container.settingsRepository.saveApiKey(geminiKey.trim()) }.onSuccess { geminiKey = ""; status = "Gemini key saved securely." }.onFailure { status = it.message } } }, enabled = geminiKey.isNotBlank()) { Text("Save Gemini key") }
+
+        OutlinedTextField(openRouterKey, { openRouterKey = it }, Modifier.fillMaxWidth(), label = { Text("OpenRouter API key") }, visualTransformation = PasswordVisualTransformation())
+        OutlinedTextField(openRouterModel, { openRouterModel = it }, Modifier.fillMaxWidth(), label = { Text("OpenRouter model (provider/model)") })
+        Button(onClick = {
+            scope.launch {
+                runCatching {
+                    container.providerCredentialVault.add("openrouter", "primary", openRouterKey.trim())
+                    container.settingsRepository.updateOpenRouterModel(openRouterModel.trim())
+                }.onSuccess { openRouterKey = ""; status = "OpenRouter credentials and model saved." }.onFailure { status = it.message }
+            }
+        }, enabled = openRouterKey.isNotBlank()) { Text("Save OpenRouter settings") }
+
+        Divider()
+        Text("Image provider", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ProviderChoice("Gemini", settings.imageProviderId == "gemini") {
+                scope.launch { container.settingsRepository.updateImageProvider("gemini") }
+            }
+            ProviderChoice("Civitai", settings.imageProviderId == "civitai") {
+                scope.launch { container.settingsRepository.updateImageProvider("civitai") }
+            }
+            ProviderChoice("ComfyUI", settings.imageProviderId == "comfyui") {
+                scope.launch { container.settingsRepository.updateImageProvider("comfyui") }
+            }
+        }
+        OutlinedTextField(civitaiKey, { civitaiKey = it }, Modifier.fillMaxWidth(), label = { Text("Civitai API token") }, visualTransformation = PasswordVisualTransformation())
+        OutlinedTextField(civitaiModel, { civitaiModel = it }, Modifier.fillMaxWidth(), label = { Text("Civitai model AIR URN") })
+        Button(onClick = {
+            scope.launch {
+                runCatching {
+                    container.providerCredentialVault.add("civitai", "primary", civitaiKey.trim())
+                    container.settingsRepository.updateCivitaiModelAir(civitaiModel.trim())
+                }.onSuccess { civitaiKey = ""; status = "Civitai token and model saved securely." }.onFailure { status = it.message }
+            }
+        }, enabled = civitaiKey.isNotBlank()) { Text("Save Civitai settings") }
+        Text("Mature generation requires eligible Civitai access and Yellow Buzz. Waffil cannot grant provider-side permissions.", style = MaterialTheme.typography.bodySmall)
+
+        Divider()
+        Text("ComfyUI HTTPS server", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(comfyUrl, { comfyUrl = it }, Modifier.fillMaxWidth(), label = { Text("https://your-comfyui-host") })
+        OutlinedTextField(comfyToken, { comfyToken = it }, Modifier.fillMaxWidth(), label = { Text("Optional ComfyUI proxy bearer token") }, visualTransformation = PasswordVisualTransformation())
+        OutlinedTextField(comfyNode, { comfyNode = it }, Modifier.fillMaxWidth(), label = { Text("Positive prompt node ID") })
+        OutlinedTextField(
+            comfyWorkflow, { comfyWorkflow = it },
+            Modifier.fillMaxWidth(),
+            label = { Text("ComfyUI API workflow JSON") },
+            minLines = 6,
+            maxLines = 14
+        )
+        Button(onClick = {
+            scope.launch {
+                runCatching {
+                    container.settingsRepository.updateComfyUiBaseUrl(comfyUrl)
+                    container.settingsRepository.updateComfyUiWorkflow(comfyWorkflow, comfyNode)
+                    if (comfyToken.isNotBlank()) container.providerCredentialVault.add("comfyui", "primary", comfyToken.trim())
+                }.onSuccess { comfyToken = ""; status = "ComfyUI settings saved." }.onFailure { status = it.message }
+            }
+        }) { Text("Save ComfyUI settings") }
+
+        Divider()
+        OutlinedButton(onClick = {
+            scope.launch { container.settingsRepository.setAdultModeEnabled(false) }
+        }) { Text("Disable adult access and return to age gate") }
+        status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+    }
+}
+
+@Composable
+private fun ProviderChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    if (selected) Button(onClick = onClick) { Text(label) }
+    else OutlinedButton(onClick = onClick) { Text(label) }
 }
