@@ -143,6 +143,54 @@ replace_once(
 p = root / "core/archive/src/main/kotlin/mihon/core/archive/ArchiveReader.kt"
 p.write_text(p.read_text() + nl + "private const val MAX_ARCHIVE_INPUT_BYTES = 256L * 1024 * 1024" + nl)
 
+# Share the decompressed-byte budget across all entry streams created by one ArchiveReader.
+replace_once(
+    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveReader.kt",
+    "class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {" + nl,
+    "class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {" + nl +
+    "    private val readBudget = ArchiveReadBudget()" + nl
+)
+replace_once(
+    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveReader.kt",
+    "ArchiveInputStream(address, size)",
+    "ArchiveInputStream(address, size, readBudget)"
+)
+# The replacement above is intentionally global for the two constructor call sites.
+replace_once(
+    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveReader.kt",
+    "private const val MAX_ARCHIVE_INPUT_BYTES = 256L * 1024 * 1024" + nl,
+    """private const val MAX_ARCHIVE_INPUT_BYTES = 256L * 1024 * 1024
+
+internal class ArchiveReadBudget {
+    private var totalBytesRead = 0L
+
+    @Synchronized
+    fun consume(bytes: Long) {
+        totalBytesRead += bytes
+        if (totalBytesRead > MAX_ARCHIVE_TOTAL_BYTES) {
+            throw java.io.IOException("Archive exceeds Waffil 512 MiB total decompressed read limit")
+        }
+    }
+}
+"""
+)
+replace_once(
+    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
+    "internal class ArchiveInputStream(buffer: Long, size: Long) : InputStream() {",
+    "internal class ArchiveInputStream(buffer: Long, size: Long, private val readBudget: ArchiveReadBudget) : InputStream() {"
+)
+replace_once(
+    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
+    "    private var totalBytesRead = 0L" + nl,
+    ""
+)
+replace_once(
+    "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
+    "        totalBytesRead += count" + nl +
+    "        if (entryBytesRead > MAX_ARCHIVE_ENTRY_BYTES || totalBytesRead > MAX_ARCHIVE_TOTAL_BYTES) {",
+    "        readBudget.consume(count)" + nl +
+    "        if (entryBytesRead > MAX_ARCHIVE_ENTRY_BYTES) {"
+)
 replace_once(
     "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
     "import java.io.InputStream" + nl,
