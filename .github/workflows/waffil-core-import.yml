@@ -172,8 +172,8 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew --stop || true
-          ./gradlew --no-daemon --version | tee /tmp/waffil-gradle-version.txt
-          grep -Eq 'JVM: 21([.]|$)' /tmp/waffil-gradle-version.txt
+          ./gradlew --no-daemon --version 2>&1 | tee /tmp/waffil-gradle-version.txt
+          grep -Eq 'Launcher JVM:[[:space:]]*21([.]|$)' /tmp/waffil-gradle-version.txt
 
       - name: Build all selected engine modules
         working-directory: source
