@@ -8,6 +8,7 @@ import com.waffil.app.data.provider.ChatProvider
 import com.waffil.app.data.provider.ImageGenerationProvider
 import com.waffil.app.data.remote.GeneratedImage
 import com.waffil.app.data.remote.GeminiMessage
+import com.waffil.app.data.settings.SettingsRepository
 import kotlinx.coroutines.flow.first
 import java.util.UUID
 
@@ -22,7 +23,8 @@ interface ImageGenerationRepository {
 class GeminiChatRepository(
     private val conversationDao: ConversationDao,
     private val messageDao: MessageDao,
-    private val remoteDataSource: ChatProvider
+    private val remoteDataSource: ChatProvider,
+    private val settingsRepository: SettingsRepository
 ) : ChatRepository {
     override suspend fun sendMessage(conversationId: String, prompt: String): String {
         require(prompt.isNotBlank()) { "Message must not be blank." }
@@ -48,14 +50,36 @@ class GeminiChatRepository(
         )
         conversationDao.updateTimestamp(conversationId, now)
 
-        val history = messageDao.observeForConversation(conversationId).first()
-            .takeLast(MAX_CONTEXT_MESSAGES)
-            .map { message ->
-                GeminiMessage(
-                    role = if (message.role == "assistant") "model" else "user",
-                    text = message.content
+        val cfg = settingsRepository.getSettings()
+        val history = buildList {
+            if (cfg.characterName.isNotBlank()) {
+                add(
+                    GeminiMessage(
+                        role = "system",
+                        text = buildString {
+                            append("You are roleplaying as ${cfg.characterName}, a fictional adult character aged ${cfg.characterAge}. ")
+                            append("Character description: ${cfg.characterDescription}. ")
+                            if (cfg.characterInstructions.isNotBlank()) append("Personality and roleplay instructions: ${cfg.characterInstructions}. ")
+                            if (cfg.characterMemory.isNotBlank()) append("Continuity notes to remember: ${cfg.characterMemory}. ")
+                            append("Stay consistent with this fictional character and the conversation. ")
+                            append("All characters and participants in any intimate scenario must be fictional adults aged 18 or older. ")
+                            append("Never sexualize minors or create sexual imagery of real people without consent. ")
+                            append("Follow the selected provider's content rules and applicable law.")
+                        }
+                    )
                 )
             }
+            addAll(
+                messageDao.observeForConversation(conversationId).first()
+                    .takeLast(MAX_CONTEXT_MESSAGES)
+                    .map { message ->
+                        GeminiMessage(
+                            role = if (message.role == "assistant") "model" else "user",
+                            text = message.content
+                        )
+                    }
+            )
+        }
         val answer = remoteDataSource.generateText(history)
         val responseTime = System.currentTimeMillis()
         messageDao.insert(
