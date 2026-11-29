@@ -33,6 +33,14 @@ Target baseline: main at 3711c84e8b60ce2f2c1b4257095d146f6f54b009
 - Not an Android library and not a hosted free API. It requires a compatible machine/server with model weights, or a paid hosted deployment.
 - Treat as a separate image backend reached over HTTPS; do not bundle the Python runtime or large model weights in the Android APK.
 
+### Civitai Developer Platform (strong candidate for a later hosted adapter)
+
+- Official developer documentation describes an Orchestration API for image, audio, video and text workflows, including an anime-focused Anima image-generation ecosystem.
+- The documented Anima endpoint uses a user Bearer token, supports prompt/negative prompt, dimensions, steps and LoRAs, and estimates a 1024×1024 image at roughly 9.6 Buzz under its example settings. This is paid/credit-metered, not a free unlimited endpoint.
+- The same platform documents OpenAI-compatible chat completions, including image output modalities. Use its documented OAuth Authorization Code + PKCE flow for a mobile app rather than shipping a static personal token.
+- The API may return moderation-blocked jobs. No assumption is made that every model or adult-content category is permitted; verify the current terms and moderation rules before enabling any content mode.
+- Candidate status: technically promising for a combined hosted chat/image adapter; pending full terms, OAuth scope, pricing, and content-policy review.
+
 ## ComfyUI API and security
 
 - Official `comfy-api-proxy` exposes the Comfy API v2 in front of self-hosted ComfyUI.
@@ -69,6 +77,6 @@ Target baseline: main at 3711c84e8b60ce2f2c1b4257095d146f6f54b009
 
 ## Not approved for integration yet
 
-- No external custom-node pack is approved as a dependency yet. Custom nodes execute Python code inside the ComfyUI server and require an individual security/license review.
+- No external custom-node pack is approved as a dependency yet. ComfyUI's own security policy describes custom nodes as arbitrary Python code trusted like other installed software; every node must receive an individual code and license review before use.
 - No model weights are bundled or redistributed in this phase.
 - No provider is represented as permitting explicit adult content unless its current official policy expressly allows the requested category. Provider/model policies and applicable law remain controlling.
