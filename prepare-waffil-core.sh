@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-SRC="\${1:?Usage: prepare-waffil-core.sh <mihon-checkout>}"
-ROOT="$(cd "$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+SRC="${1:?Usage: prepare-waffil-core.sh <mihon-checkout>}"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 test -d "$SRC/.git"
 test -f "$SRC/LICENSE"
 tmp="$(mktemp -d)"
@@ -65,31 +65,19 @@ rep("core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkHelper.kt",
 """)
 rep("core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkPreferences.kt",
 '        "verbose_logging",\n        isDebugBuild,','        "verbose_logging",\n        false,')
-rep("source-local/src/main/kotlin/tachiyomi/source/local/image/LocalCoverManager.kt",
-"""    fun update(
-        manga: SManga,
-        inputStream: InputStream,
-    ): UniFile? {
-        val directory = fileSystem.getMangaDirectory(manga.url)
-        if (directory == null) {
-            inputStream.close()
-            return null
-        }
-        val targetFile = find(manga.url) ?: directory.createFile(DEFAULT_COVER_NAME)!!
-        inputStream.use { input ->
-            targetFile.openOutputStream().use { output -> input.copyTo(output) }
-        }
-        DiskUtil.createNoMediaFile(directory, context)
-        manga.thumbnail_url = targetFile.uri.toString()
-        return targetFile
-    }
-""",
-"""    // Waffil local-source policy: never write generated files into a user-selected manga folder.
+p=root/"source-local/src/main/kotlin/tachiyomi/source/local/image/LocalCoverManager.kt"
+c=p.read_text()
+c=c.replace("import android.content.Context\\n","").replace("import eu.kanade.tachiyomi.util.storage.DiskUtil\\n","")
+c=c.replace("private const val DEFAULT_COVER_NAME = \\"cover.jpg\\"\\n","")
+c=c.replace("    private val context: Context,\\n","")
+c,n=re.subn(r"(?ms)^    fun update\\(\\n.*?^    \\}\\n", """    // Waffil local-source policy: never write generated files into a user-selected manga folder.
     fun update(manga: SManga, inputStream: InputStream): UniFile? {
         inputStream.close()
         return null
     }
-""")
+""", c, count=1)
+if n!=1: raise SystemExit("Could not safely patch LocalCoverManager.update")
+p.write_text(c)
 local="source-local/src/main/kotlin/tachiyomi/source/local/LocalSource.kt"
 rep(local,"                    noXmlFile?.delete()\n","")
 rep(local,
@@ -106,21 +94,14 @@ rep(local,
 """,
 """                    // Waffil keeps legacy metadata read-only; no migration or deletion is performed.
 """)
-rep(local,
-"""                noXmlFile == null -> {
-                    val chapterArchives = mangaDirFiles.filter(Archive::isSupported)
-                    val copiedFile = copyComicInfoFileFromChapters(chapterArchives, mangaDir)
-                    if (copiedFile != null) {
-                        setMangaDetailsFromComicInfoFile(copiedFile.openInputStream(), manga)
-                    } else {
-                        // Avoid re-scanning
-                        mangaDir.createFile(".noxml")
-                    }
-                }
-""",
+p=root/local
+c=p.read_text()
+c,n=re.subn(r"(?ms)^                // Copy ComicInfo\\.xml from chapter archive to top level if found\\n                noXmlFile == null -> \\{.*?^                \\}\\n",
 """                // Waffil does not copy metadata or create scan-marker files in user folders.
                 noXmlFile == null -> Unit
-""")
+""",c,count=1)
+if n!=1: raise SystemExit("Could not safely disable local metadata copy/marker writes")
+p.write_text(c)
 rep("core/archive/src/main/kotlin/mihon/core/archive/ArchiveReader.kt",
 """class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
     private val size = pfd.statSize
