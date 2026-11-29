@@ -42,7 +42,8 @@ class ComfyUiImageProvider(
         }
         val baseUrl = base.toHttpUrl()
         require(baseUrl.username.isEmpty() && baseUrl.password.isEmpty() &&
-            (baseUrl.encodedPath.isEmpty() || baseUrl.encodedPath == "/")) { "ComfyUI endpoint must be a clean HTTPS origin." }
+            (baseUrl.encodedPath.isEmpty() || baseUrl.encodedPath == "/") &&
+            baseUrl.encodedQuery == null && baseUrl.encodedFragment == null) { "ComfyUI endpoint must be a clean HTTPS origin." }
         val positiveNode = config.comfyUiPositivePromptNode
         require(positiveNode.matches(Regex("[A-Za-z0-9_-]{1,40}"))) { "Invalid positive prompt node ID." }
 
