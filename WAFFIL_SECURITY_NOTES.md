@@ -4,7 +4,7 @@
 - The build/test job has `contents: read` only and checkout uses `persist-credentials: false`.
 - Upstream Gradle code runs only in the read-only job.
 - The publish job runs no Gradle or upstream scripts; its write token is scoped to the final push step.
-- The local source is patched read-only: it does not create cover images, `.nomedia`, `.noxml`, migrate metadata, or delete legacy files.
+- The local source is patched read-only: it does not create cover images, `.nomedia`, `.noxml`, migrate metadata, or delete legacy files. The unused ZipWriter (only referenced by Mihon's excluded application downloader) is also excluded.
 - HTTP network logging is disabled because secrets can occur in headers and URL query strings.
 - Archive limits: 256 MiB compressed input, 20,000 entries, 128 MiB decompressed per entry, 512 MiB total bytes read.
 - All nine engine modules are assembled; unit tests are run for `core:common` and `domain`; Spotless is checked.
