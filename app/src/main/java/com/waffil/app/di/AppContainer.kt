@@ -78,7 +78,8 @@ class AppContainer(context: Context) {
     val chatRepository: ChatRepository = GeminiChatRepository(
         database.conversationDao(),
         database.messageDao(),
-        activeChatProvider
+        activeChatProvider,
+        settingsRepository
     )
     val imageGenerationRepository: ImageGenerationRepository =
         GeminiImageGenerationRepository(activeImageProvider)
