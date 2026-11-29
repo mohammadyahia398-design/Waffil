@@ -2,7 +2,10 @@ package com.waffil.app.di
 
 import android.content.Context
 import androidx.room.Room
+import com.waffil.app.core.security.ApiKeyRotationManager
+import com.waffil.app.core.security.ProviderCredentialVault
 import com.waffil.app.core.security.SecureApiKeyStore
+import com.waffil.app.core.security.SharedPreferencesProviderCredentialIndex
 import com.waffil.app.data.local.WaffilDatabase
 import com.waffil.app.data.provider.ProviderRegistry
 import com.waffil.app.data.remote.GeminiRemoteDataSource
@@ -25,10 +28,18 @@ class AppContainer(context: Context) {
     ).build()
 
     private val secureApiKeyStore = SecureApiKeyStore(appContext)
+    private val credentialIndex = SharedPreferencesProviderCredentialIndex(appContext)
+    val providerCredentialVault = ProviderCredentialVault(secureApiKeyStore, credentialIndex)
+    val apiKeyRotationManager = ApiKeyRotationManager(credentialIndex)
+
     val settingsRepository: SettingsRepository =
         SettingsRepositoryImpl(appContext, secureApiKeyStore)
 
-    private val geminiProvider = GeminiRemoteDataSource(settingsRepository)
+    private val geminiProvider = GeminiRemoteDataSource(
+        settingsRepository = settingsRepository,
+        credentialVault = providerCredentialVault,
+        keyRotationManager = apiKeyRotationManager
+    )
     val providerRegistry = ProviderRegistry(listOf(geminiProvider))
     private val activeProvider = providerRegistry.require("gemini")
 
