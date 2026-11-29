@@ -68,7 +68,7 @@ for module in required:
 
 # Configure dependency locking in each project itself. Cross-project mutation via
 # allprojects{} is rejected by the pinned Gradle configuration-isolation mode.
-lock_marker = "// Waffil dependency locking"
+lock_marker = "// Modified by Waffil for dependency locking; upstream Mihon code remains under Apache-2.0."
 for module in required:
     module_build = root / module.replace(":", "/") / "build.gradle.kts"
     content = module_build.read_text()
