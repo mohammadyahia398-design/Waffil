@@ -4,16 +4,20 @@ import androidx.room.Room
 import com.waffil.app.core.DefaultDispatcherProvider
 import com.waffil.app.core.DispatcherProvider
 import com.waffil.app.data.backup.BackupRepository
+import com.waffil.app.data.db.MIGRATION_1_2
 import com.waffil.app.data.db.WaffilDatabase
+import com.waffil.app.data.repository.LibraryRepository
 import com.waffil.app.data.settings.SettingsRepository
-import com.waffil.app.data.repository.BookRepository
+import com.waffil.app.data.source.LocalScanner
 import com.waffil.app.data.source.PageSourceFactory
+import com.waffil.app.ui.history.HistoryViewModel
 import com.waffil.app.ui.library.LibraryViewModel
+import com.waffil.app.ui.manga.MangaViewModel
 import com.waffil.app.ui.reader.ReaderViewModel
 import com.waffil.app.ui.settings.SettingsViewModel
 import org.koin.android.ext.koin.androidContext
-import org.koin.core.module.dsl.viewModelOf
 import org.koin.core.module.dsl.viewModel
+import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
 val dispatcherModule = module {
@@ -21,14 +25,20 @@ val dispatcherModule = module {
 }
 
 val databaseModule = module {
-    single { Room.databaseBuilder(androidContext(), WaffilDatabase::class.java, "waffil.db").build() }
-    single { get<WaffilDatabase>().bookDao() }
+    single {
+        Room.databaseBuilder(androidContext(), WaffilDatabase::class.java, "waffil.db")
+            .addMigrations(MIGRATION_1_2)
+            .build()
+    }
 }
 
 val libraryModule = module {
     single { PageSourceFactory(androidContext(), get()) }
-    single { BookRepository(androidContext(), get(), get(), get(), get()) }
+    single { LocalScanner(androidContext()) }
+    single { LibraryRepository(androidContext(), get(), get(), get(), get(), get()) }
     viewModelOf(::LibraryViewModel)
+    viewModelOf(::HistoryViewModel)
+    viewModel { params -> MangaViewModel(params.get(), get(), get()) }
 }
 
 val readerModule = module {

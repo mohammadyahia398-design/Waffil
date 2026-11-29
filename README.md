@@ -5,7 +5,10 @@ Waffil is a personal Android manga and manhwa library with its own Jetpack Compo
 ## Current app foundation
 
 - Native Android app using Kotlin and Jetpack Compose.
-- Room-backed local library (CBZ, CBR, CB7, ZIP, RAR, 7z and PDF open in the built-in reader).
+- Room-backed library of titles and chapters (CBZ, CBR, CB7, ZIP, RAR, 7z, PDF and image folders).
+- Local source in the Mihon layout: add a folder where each sub-folder is a series and each file or image folder inside it is a chapter. Refresh picks up new chapters.
+- Title page with chapter list, read / unread, bookmarks, "mark previous as read", continue reading.
+- Reader moves to the next chapter from an end-of-chapter page; History lists the last chapter read per title.
 - Built-in reader: RTL / LTR paging and webtoon scrolling, pinch / double-tap zoom, tap zones, page prefetch, saved progress, extracted covers.
 - Categories, favorites, search and sorting.
 - Settings (default reading mode, keep screen on), JSON backup / restore of progress and categories, cache clearing.

@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.waffil.app.core.DispatcherProvider
 import com.waffil.app.data.backup.BackupRepository
 import com.waffil.app.data.db.ReaderMode
-import com.waffil.app.data.repository.BookRepository
+import com.waffil.app.data.repository.LibraryRepository
 import com.waffil.app.data.settings.Settings
 import com.waffil.app.data.settings.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,7 +35,7 @@ sealed interface SettingsAction {
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val backupRepository: BackupRepository,
-    private val bookRepository: BookRepository,
+    private val bookRepository: LibraryRepository,
     dispatcherProvider: DispatcherProvider,
 ) : ViewModel() {
 

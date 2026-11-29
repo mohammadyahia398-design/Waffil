@@ -1,9 +1,11 @@
 package com.waffil.app.data.source
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
+import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.LruCache
 import kotlinx.coroutines.CoroutineDispatcher
@@ -108,4 +110,25 @@ class ExtractedPageSource(
     override fun close() {
         if (deleteOnClose) dir.deleteRecursively()
     }
+}
+
+/** A chapter that is a folder of images (Storage Access Framework documents). */
+class DocumentFolderPageSource(
+    private val context: Context,
+    folder: Uri,
+    private val dispatcher: CoroutineDispatcher,
+) : PageSource {
+    private val pages: List<Uri> = DocumentTree.listChildren(context, folder)
+        .filter { !it.isDirectory && PageNames.isImage(it.name) }
+        .sortedWith { a, b -> PageNames.compareNatural(a.name.lowercase(), b.name.lowercase()) }
+        .map { it.uri }
+    override val pageCount: Int get() = pages.size
+
+    override suspend fun load(index: Int, targetWidth: Int): Bitmap? = withContext(dispatcher) {
+        val uri = pages.getOrNull(index) ?: return@withContext null
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@withContext null
+        decodeSampled(bytes, targetWidth)
+    }
+
+    override fun close() = Unit
 }

@@ -10,7 +10,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.waffil.app.ui.history.HistoryScreen
 import com.waffil.app.ui.library.LibraryScreen
+import com.waffil.app.ui.manga.MangaScreen
 import com.waffil.app.ui.reader.ReaderScreen
 import com.waffil.app.ui.settings.SettingsScreen
 import com.waffil.app.ui.theme.WaffilTheme
@@ -22,18 +24,35 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Screens stack as: library -> (history | settings) -> manga -> reader. */
 @Composable
 private fun WaffilRoot() {
-    var openBookId by rememberSaveable { mutableLongStateOf(NO_BOOK) }
+    var chapterId by rememberSaveable { mutableLongStateOf(NONE) }
+    var mangaId by rememberSaveable { mutableLongStateOf(NONE) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = openBookId != NO_BOOK || showSettings) {
-        if (openBookId != NO_BOOK) openBookId = NO_BOOK else showSettings = false
+
+    fun back() {
+        when {
+            chapterId != NONE -> chapterId = NONE
+            mangaId != NONE -> mangaId = NONE
+            showHistory -> showHistory = false
+            showSettings -> showSettings = false
+        }
     }
+    BackHandler(enabled = chapterId != NONE || mangaId != NONE || showHistory || showSettings) { back() }
+
     when {
-        openBookId != NO_BOOK -> ReaderScreen(bookId = openBookId, onBack = { openBookId = NO_BOOK })
-        showSettings -> SettingsScreen(onBack = { showSettings = false })
-        else -> LibraryScreen(onOpenReader = { openBookId = it }, onOpenSettings = { showSettings = true })
+        chapterId != NONE -> ReaderScreen(chapterId = chapterId, onBack = { back() })
+        mangaId != NONE -> MangaScreen(mangaId = mangaId, onOpenChapter = { chapterId = it }, onBack = { back() })
+        showHistory -> HistoryScreen(onOpenChapter = { chapterId = it }, onBack = { back() })
+        showSettings -> SettingsScreen(onBack = { back() })
+        else -> LibraryScreen(
+            onOpenManga = { mangaId = it },
+            onOpenHistory = { showHistory = true },
+            onOpenSettings = { showSettings = true },
+        )
     }
 }
 
-private const val NO_BOOK = -1L
+private const val NONE = -1L

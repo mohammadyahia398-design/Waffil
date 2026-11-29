@@ -23,6 +23,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -37,6 +39,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -55,6 +58,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.waffil.app.data.db.ReaderMode
 import com.waffil.app.data.source.PageSource
@@ -65,8 +69,8 @@ import org.koin.core.parameter.parametersOf
 import timber.log.Timber
 
 @Composable
-fun ReaderScreen(bookId: Long, onBack: () -> Unit) {
-    val viewModel: ReaderViewModel = koinViewModel(key = "reader-$bookId") { parametersOf(bookId) }
+fun ReaderScreen(chapterId: Long, onBack: () -> Unit) {
+    val viewModel: ReaderViewModel = koinViewModel(key = "reader-$chapterId") { parametersOf(chapterId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val view = LocalView.current
     DisposableEffect(state.keepScreenOn) {
@@ -88,7 +92,7 @@ fun ReaderScreen(bookId: Long, onBack: () -> Unit) {
                     TextButton(onClick = onBack) { Text("Back", color = Color.White) }
                 }
             }
-            else -> ReaderContent(state, viewModel::onAction, onBack)
+            else -> key(state.chapter?.id) { ReaderContent(state, viewModel::onAction, onBack) }
         }
     }
 }
@@ -98,7 +102,8 @@ private fun ReaderContent(state: ReaderState, onAction: (ReaderAction) -> Unit, 
     val source = state.source ?: return
     val widthPx = LocalContext.current.resources.displayMetrics.widthPixels
     val webtoon = state.mode == ReaderMode.WEBTOON
-    val pagerState = rememberPagerState(initialPage = state.currentPage) { state.pageCount }
+    // One extra page / item at the end shows the chapter transition.
+    val pagerState = rememberPagerState(initialPage = state.currentPage) { state.pageCount + 1 }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = state.currentPage)
     val scope = rememberCoroutineScope()
     val currentPage by rememberUpdatedState(state.currentPage)
@@ -107,7 +112,10 @@ private fun ReaderContent(state: ReaderState, onAction: (ReaderAction) -> Unit, 
     // Align the newly active view with the saved position, then report scrolling from it.
     LaunchedEffect(webtoon) {
         if (webtoon) listState.scrollToItem(currentPage) else pagerState.scrollToPage(currentPage)
-        if (webtoon) snapshotFlow { listState.firstVisibleItemIndex }.collect { report(ReaderAction.PageChanged(it)) }
+        if (webtoon) snapshotFlow {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+            if (lastVisible == state.pageCount) state.pageCount else listState.firstVisibleItemIndex
+        }.collect { report(ReaderAction.PageChanged(it)) }
         else snapshotFlow { pagerState.currentPage }.collect { report(ReaderAction.PageChanged(it)) }
     }
 
@@ -126,7 +134,11 @@ private fun ReaderContent(state: ReaderState, onAction: (ReaderAction) -> Unit, 
 
     val rtl = state.mode == ReaderMode.PAGED_RTL
     fun goBy(delta: Int) {
-        scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + delta).coerceIn(0, state.pageCount - 1)) }
+        if (delta > 0 && pagerState.currentPage >= state.pageCount) {
+            if (state.nextId != null) onAction(ReaderAction.NextChapter)
+            return
+        }
+        scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + delta).coerceIn(0, state.pageCount)) }
     }
     fun onPageTap(fraction: Float) = when (tapAction(fraction, rtl)) {
         TapAction.PREVIOUS -> goBy(-1)
@@ -144,6 +156,7 @@ private fun ReaderContent(state: ReaderState, onAction: (ReaderAction) -> Unit, 
         if (webtoon) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                 items(state.pageCount, key = { it }) { PageImage(source, it, widthPx, fit = false) }
+                item(key = "end") { ChapterEnd(state, onAction, onBack, Modifier.fillMaxWidth().height(320.dp)) }
             }
         } else {
             HorizontalPager(
@@ -151,7 +164,10 @@ private fun ReaderContent(state: ReaderState, onAction: (ReaderAction) -> Unit, 
                 reverseLayout = rtl,
                 beyondViewportPageCount = 1,
                 modifier = Modifier.fillMaxSize(),
-            ) { page -> ZoomableBox(onTap = ::onPageTap) { PageImage(source, page, widthPx, fit = true) } }
+            ) { page ->
+                if (page >= state.pageCount) ChapterEnd(state, onAction, onBack, Modifier.fillMaxSize())
+                else ZoomableBox(onTap = ::onPageTap) { PageImage(source, page, widthPx, fit = true) }
+            }
         }
 
         AnimatedVisibility(state.chromeVisible, Modifier.align(Alignment.TopCenter)) {
@@ -159,12 +175,25 @@ private fun ReaderContent(state: ReaderState, onAction: (ReaderAction) -> Unit, 
         }
         AnimatedVisibility(state.chromeVisible, Modifier.align(Alignment.BottomCenter)) {
             Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.7f)).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                Text("${state.currentPage + 1} / ${state.pageCount}", color = Color.White)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { onAction(ReaderAction.PreviousChapter) }, enabled = state.previousId != null) {
+                        Icon(Icons.Outlined.SkipPrevious, contentDescription = "Previous chapter", tint = if (state.previousId != null) Color.White else Color.Gray)
+                    }
+                    Text(
+                        "${minOf(state.currentPage, state.pageCount - 1) + 1} / ${state.pageCount}",
+                        color = Color.White,
+                        modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                    IconButton(onClick = { onAction(ReaderAction.NextChapter) }, enabled = state.nextId != null) {
+                        Icon(Icons.Outlined.SkipNext, contentDescription = "Next chapter", tint = if (state.nextId != null) Color.White else Color.Gray)
+                    }
+                }
                 if (state.pageCount > 1) {
                     val direction = if (state.mode == ReaderMode.PAGED_RTL) LayoutDirection.Rtl else LayoutDirection.Ltr
                     CompositionLocalProvider(LocalLayoutDirection provides direction) {
                         Slider(
-                            value = state.currentPage.toFloat(),
+                            value = minOf(state.currentPage, state.pageCount - 1).toFloat(),
                             valueRange = 0f..(state.pageCount - 1).toFloat(),
                             onValueChange = { value ->
                                 scope.launch {
@@ -187,7 +216,10 @@ private fun TopChrome(state: ReaderState, onBack: () -> Unit, onMode: (ReaderMod
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Color.White) }
-        Text(state.book?.title.orEmpty(), color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(state.manga?.title.orEmpty(), color = Color.White, maxLines = 1, fontSize = 15.sp)
+            Text(state.chapter?.name.orEmpty(), color = Color.White.copy(alpha = 0.7f), maxLines = 1, fontSize = 12.sp)
+        }
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Reading mode", tint = Color.White) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -226,5 +258,24 @@ private fun PageImage(source: PageSource, index: Int, widthPx: Int, fit: Boolean
             contentScale = if (fit) ContentScale.Fit else ContentScale.FillWidth,
             modifier = if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
         )
+    }
+}
+
+@Composable
+private fun ChapterEnd(state: ReaderState, onAction: (ReaderAction) -> Unit, onBack: () -> Unit, modifier: Modifier) {
+    Column(
+        modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+    ) {
+        Text("Finished", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+        Text(state.chapter?.name.orEmpty(), color = Color.White, fontSize = 16.sp)
+        if (state.nextId != null) {
+            Text("Next: ${state.nextName.orEmpty()}", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+            Button(onClick = { onAction(ReaderAction.NextChapter) }) { Text("Next chapter") }
+        } else {
+            Text("This was the last chapter.", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+            Button(onClick = onBack) { Text("Back") }
+        }
     }
 }

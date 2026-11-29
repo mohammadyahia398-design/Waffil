@@ -1,0 +1,77 @@
+package com.waffil.app.data.db
+
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+enum class ReaderMode { PAGED_RTL, PAGED_LTR, WEBTOON }
+
+const val LOCAL_SOURCE = "local"
+const val FOLDER_FORMAT = "folder"
+
+/**
+ * A title in the library. For the local source, [url] is either a folder document
+ * ([isFolder] = true, its files and image folders are the chapters) or a single file
+ * that is also its only chapter.
+ */
+@Entity(tableName = "manga", indices = [Index(value = ["url"], unique = true)])
+data class MangaEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val source: String = LOCAL_SOURCE,
+    val url: String,
+    val title: String,
+    val isFolder: Boolean = false,
+    val coverPath: String? = null,
+    val favorite: Boolean = false,
+    val category: String? = null,
+    val readerMode: String = ReaderMode.PAGED_RTL.name,
+    val chapterSortDesc: Boolean = false,
+    val addedAt: Long,
+    val lastReadAt: Long? = null,
+)
+
+@Entity(
+    tableName = "chapters",
+    foreignKeys = [
+        ForeignKey(entity = MangaEntity::class, parentColumns = ["id"], childColumns = ["mangaId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index(value = ["mangaId"]), Index(value = ["uri"], unique = true)],
+)
+data class ChapterEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val mangaId: Long,
+    val uri: String,
+    val name: String,
+    val format: String,
+    val number: Float = -1f,
+    val sortIndex: Int = 0,
+    val pageCount: Int = 0,
+    val lastPage: Int = 0,
+    val read: Boolean = false,
+    val bookmark: Boolean = false,
+    val addedAt: Long,
+    val lastReadAt: Long? = null,
+) {
+    val progress: Float
+        get() = if (pageCount <= 1) 0f else (lastPage.toFloat() / (pageCount - 1)).coerceIn(0f, 1f)
+}
+
+data class MangaWithStats(
+    @Embedded val manga: MangaEntity,
+    val chapterCount: Int,
+    val unreadCount: Int,
+)
+
+/** The most recently read chapter of one title. */
+data class HistoryRow(
+    val chapterId: Long,
+    val mangaId: Long,
+    val mangaTitle: String,
+    val coverPath: String?,
+    val chapterName: String,
+    val lastPage: Int,
+    val pageCount: Int,
+    val lastReadAt: Long,
+)

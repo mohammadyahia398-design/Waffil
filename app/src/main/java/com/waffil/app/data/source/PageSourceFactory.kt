@@ -3,17 +3,18 @@ package com.waffil.app.data.source
 import android.content.Context
 import android.net.Uri
 import com.waffil.app.core.DispatcherProvider
-import com.waffil.app.data.db.BookEntity
+import com.waffil.app.data.db.ChapterEntity
+import com.waffil.app.data.db.FOLDER_FORMAT
 import java.io.File
 
-val ReaderFormats = setOf("cbz", "zip", "cbr", "rar", "cb7", "7z", "pdf")
+val ReaderFormats = ChapterNames.ArchiveExtensions + FOLDER_FORMAT
 
 class PageSourceFactory(private val context: Context, private val dispatchers: DispatcherProvider) {
 
-    fun open(book: BookEntity): Result<PageSource> = runCatching { wrap(create(book, firstOnly = false)) }
+    fun open(book: ChapterEntity): Result<PageSource> = runCatching { wrap(create(book, firstOnly = false)) }
 
     /** Like [open], but RAR / 7z only extract the first page and clean up after themselves. */
-    fun openCover(book: BookEntity): Result<PageSource> = runCatching { wrap(create(book, firstOnly = true)) }
+    fun openCover(book: ChapterEntity): Result<PageSource> = runCatching { wrap(create(book, firstOnly = true)) }
 
     fun clearCache(bookId: Long) {
         File(archiveDir(), "$bookId.src").delete()
@@ -27,10 +28,11 @@ class PageSourceFactory(private val context: Context, private val dispatchers: D
     private fun wrap(source: PageSource): PageSource =
         CachedPageSource(source, maxBytes = (Runtime.getRuntime().maxMemory() / 8).toInt())
 
-    private fun create(book: BookEntity, firstOnly: Boolean): PageSource {
+    private fun create(book: ChapterEntity, firstOnly: Boolean): PageSource {
         val uri = Uri.parse(book.uri)
+        if (book.format == FOLDER_FORMAT) return DocumentFolderPageSource(context, uri, dispatchers.default())
         if (book.format == "pdf") {
-            val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: error("Cannot open ${book.title}")
+            val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: error("Cannot open ${book.name}")
             return PdfPageSource(descriptor, dispatchers.default())
         }
         val extracted = File(archiveDir(), "${book.id}")
