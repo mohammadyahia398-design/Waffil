@@ -2,6 +2,8 @@ name: Waffil Core Import (Hardened)
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -15,7 +17,58 @@ env:
   MIHON_COMMIT: f8e30a86086020aaee1e89a9d015373b1a4ff026
 
 jobs:
+  verify-pull-request:
+    name: Validate pull-request source tree
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Check out pull request without persisting credentials
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+
+      - name: Static validation before core import
+        if: ${{ hashFiles('gradlew') == '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n prepare-waffil-core.sh
+          git diff --check
+          test -f WAFFIL_SECURITY_NOTES.md
+          test -f .github/dependabot.yml
+
+      - name: Set up Java 21
+        if: ${{ hashFiles('gradlew') != '' }}
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build imported core from pull request
+        if: ${{ hashFiles('gradlew') != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace \
+            :core:common:assemble :core:archive:assemble :core:metro:assemble \
+            :core-metadata:assemble :domain:assemble :data:assemble \
+            :i18n:assemble :source-api:assemble :source-local:assemble
+
+      - name: Run imported core unit tests
+        if: ${{ hashFiles('gradlew') != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace \
+            :core:common:testDebugUnitTest \
+            :domain:testDebugUnitTest \
+            spotlessCheck
+
   verify-core:
+    if: github.event_name == 'workflow_dispatch'
     name: Build and test pinned Mihon engine (no write token)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -87,6 +140,7 @@ jobs:
           ./gradlew --no-daemon spotlessCheck
 
   publish-core:
+    if: github.event_name == 'workflow_dispatch'
     name: Import exact verified source (no Gradle execution)
     needs: verify-core
     runs-on: ubuntu-24.04
