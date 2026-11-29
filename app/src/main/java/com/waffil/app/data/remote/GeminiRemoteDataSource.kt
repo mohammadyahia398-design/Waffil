@@ -1,0 +1,112 @@
+package com.waffil.app.data.remote
+
+import com.waffil.app.data.settings.SettingsRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+data class GeneratedImage(val mimeType: String, val bytes: ByteArray, val accompanyingText: String?)
+
+class GeminiRemoteDataSource(
+    private val settingsRepository: SettingsRepository,
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(150, TimeUnit.SECONDS)
+        .build()
+) {
+    suspend fun generateText(prompt: String): String = withContext(Dispatchers.IO) {
+        require(prompt.isNotBlank()) { "Prompt must not be blank." }
+        val model = settingsRepository.getSettings().chatModel
+        request(model, prompt, includeImage = false).text
+            ?: throw IOException("The AI provider returned no text.")
+    }
+
+    suspend fun generateImage(prompt: String): GeneratedImage = withContext(Dispatchers.IO) {
+        require(prompt.isNotBlank()) { "Prompt must not be blank." }
+        val model = settingsRepository.getSettings().imageModel
+        request(model, prompt, includeImage = true).image
+            ?: throw IOException("The AI provider returned no image.")
+    }
+
+    private suspend fun request(model: String, prompt: String, includeImage: Boolean): ParsedResponse {
+        require(model.matches(Regex("[A-Za-z0-9._-]{1,100}"))) { "Invalid model identifier." }
+        val apiKey = settingsRepository.getApiKey()?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Add your Gemini API key in Settings first.")
+
+        val contents = JSONArray().put(
+            JSONObject().put("role", "user")
+                .put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+        )
+        val generationConfig = JSONObject()
+        if (includeImage) {
+            generationConfig.put("responseModalities", JSONArray().put("TEXT").put("IMAGE"))
+        }
+        val bodyJson = JSONObject()
+            .put("contents", contents)
+            .put("generationConfig", generationConfig)
+
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+            .toHttpUrl().newBuilder().addQueryParameter("key", apiKey).build()
+        val request = Request.Builder()
+            .url(url)
+            .post(bodyJson.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .header("Content-Type", "application/json")
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("Gemini request failed with HTTP ${response.code}.")
+            }
+            val responseBody = response.body?.string()
+                ?: throw IOException("Gemini returned an empty response.")
+            return parseResponse(JSONObject(responseBody))
+        }
+    }
+
+    private fun parseResponse(root: JSONObject): ParsedResponse {
+        val candidates = root.optJSONArray("candidates")
+            ?: throw IOException("Gemini returned no candidates.")
+        val first = candidates.optJSONObject(0)
+            ?: throw IOException("Gemini returned no usable candidate.")
+        val parts = first.optJSONObject("content")?.optJSONArray("parts")
+            ?: throw IOException("Gemini response parts are missing.")
+
+        var text: String? = null
+        var image: GeneratedImage? = null
+        for (index in 0 until parts.length()) {
+            val part = parts.optJSONObject(index) ?: continue
+            part.optString("text").takeIf { it.isNotBlank() }?.let { text = it }
+            val inlineData = part.optJSONObject("inlineData") ?: continue
+            val encoded = inlineData.optString("data")
+            if (encoded.isNotBlank()) {
+                val bytes = try {
+                    android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+                } catch (error: IllegalArgumentException) {
+                    throw IOException("Gemini returned invalid image data.", error)
+                }
+                image = GeneratedImage(
+                    mimeType = inlineData.optString("mimeType", "image/png"),
+                    bytes = bytes,
+                    accompanyingText = text
+                )
+            }
+        }
+        return ParsedResponse(text, image)
+    }
+
+    private data class ParsedResponse(val text: String?, val image: GeneratedImage?)
+
+    private companion object {
+        val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+    }
+}
