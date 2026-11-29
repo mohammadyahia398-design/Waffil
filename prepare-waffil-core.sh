@@ -124,6 +124,29 @@ replace_once(
     '        "verbose_logging",' + nl + '        isDebugBuild,',
     '        "verbose_logging",' + nl + '        false,'
 )
+# Remove the now-unused logging preferences and their debug-build injection.
+replace_once(
+    "core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkPreferences.kt",
+    """    val redactSensitiveHeaders: Preference<Boolean> = preferenceStore.getBoolean(
+        "redact_sensitive_headers",
+        true,
+    )
+
+    val verboseLogging: Preference<Boolean> = preferenceStore.getBoolean(
+        "verbose_logging",
+        isDebugBuild,
+    )
+
+""",
+    ""
+)
+# Remove the unused OkHttp logging interceptor dependency as well as its code path.
+replace_once(
+    "core/common/build.gradle.kts",
+    "    api(libs.okhttp.logging)" + nl,
+    ""
+)
+
 # Remove imports and injected parameters made obsolete by the no-logging policy.
 p = root / "core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkHelper.kt"
 c = p.read_text().replace("import okhttp3.logging.HttpLoggingInterceptor" + nl, "")
