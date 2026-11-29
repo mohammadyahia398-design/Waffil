@@ -132,6 +132,8 @@ jobs:
           grep -Fxq 'rootProject.name = "Waffil-Core"' settings.gradle.kts
           test -f gradle/mihon.versions.toml
           test -f gradle/libs.versions.toml
+          test -f .editorconfig
+          test -f gradle/build-logic/gradle.properties
 
           mkdir -p .github/workflows
           cp /tmp/waffil-workflow/waffil-core-import.yml .github/workflows/waffil-core-import.yml
@@ -203,6 +205,15 @@ jobs:
           actual_main_sha="$(git rev-parse FETCH_HEAD)"
           if [[ "$actual_main_sha" != "$EXPECTED_MAIN_SHA" ]]; then
             echo "::error::Waffil main changed during the build. Refusing to overwrite it."
+            exit 1
+          fi
+
+          # The existing Waffil workflow must remain byte-for-byte unchanged.
+          # This prevents the import commit from requiring workflow-file write permission.
+          original_workflow_blob="$(git rev-parse "${actual_main_sha}:.github/workflows/waffil-core-import.yml")"
+          candidate_workflow_blob="$(git hash-object .github/workflows/waffil-core-import.yml)"
+          if [[ "$original_workflow_blob" != "$candidate_workflow_blob" ]]; then
+            echo "::error::The Waffil import workflow changed during preparation. Refusing to push."
             exit 1
           fi
 
