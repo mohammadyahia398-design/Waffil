@@ -246,7 +246,7 @@ replace_once(
 replace_once(
     "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
     "import java.io.InputStream" + nl,
-    "import java.io.InputStream" + nl + "import java.io.IOException" + nl
+    "import java.io.IOException" + nl + "import java.io.InputStream" + nl
 )
 replace_once(
     "core/archive/src/main/kotlin/mihon/core/archive/ArchiveInputStream.kt",
