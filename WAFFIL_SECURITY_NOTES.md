@@ -8,6 +8,8 @@
 - HTTP network logging is disabled because secrets can occur in headers and URL query strings.
 - Archive limits: 256 MiB compressed input, 20,000 entries, 128 MiB decompressed per entry, 512 MiB total bytes read.
 - All nine engine modules are assembled; unit tests are run for `core:common` and `domain`; Spotless is checked.
-- Dependabot updates Gradle and GitHub Actions weekly. GitHub dependency graph/alerts must also be enabled in repository settings.
+- Gradle dependency locking is enabled and generated lockfiles are carried from the read-only build job into the import PR.
+- OSV-Scanner runs on pull requests and weekly, compares PR dependency changes, and publishes SARIF; Dependabot proposes weekly Gradle and GitHub Actions updates.
+- GitHub dependency graph/Dependabot alerts and code-scanning features must be enabled in repository settings for full platform integration.
 - Modified Kotlin and Gradle source files receive prominent Waffil change notices; the original Mihon LICENSE is retained.
 - Branch protection still requires repository administration access and must be enabled for `main` with PR review, required checks, and force-push blocking.
