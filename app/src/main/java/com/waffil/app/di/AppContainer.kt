@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.waffil.app.core.security.SecureApiKeyStore
 import com.waffil.app.data.local.WaffilDatabase
+import com.waffil.app.data.provider.ProviderRegistry
 import com.waffil.app.data.remote.GeminiRemoteDataSource
 import com.waffil.app.data.repository.ChatRepository
 import com.waffil.app.data.repository.ConversationRepository
@@ -27,7 +28,9 @@ class AppContainer(context: Context) {
     val settingsRepository: SettingsRepository =
         SettingsRepositoryImpl(appContext, secureApiKeyStore)
 
-    private val geminiRemoteDataSource = GeminiRemoteDataSource(settingsRepository)
+    private val geminiProvider = GeminiRemoteDataSource(settingsRepository)
+    val providerRegistry = ProviderRegistry(listOf(geminiProvider))
+    private val activeProvider = providerRegistry.require("gemini")
 
     val conversationRepository: ConversationRepository = RoomConversationRepository(
         database.conversationDao(),
@@ -36,8 +39,8 @@ class AppContainer(context: Context) {
     val chatRepository: ChatRepository = GeminiChatRepository(
         database.conversationDao(),
         database.messageDao(),
-        geminiRemoteDataSource
+        activeProvider
     )
     val imageGenerationRepository: ImageGenerationRepository =
-        GeminiImageGenerationRepository(geminiRemoteDataSource)
+        GeminiImageGenerationRepository(activeProvider)
 }
