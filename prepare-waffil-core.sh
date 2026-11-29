@@ -4,6 +4,16 @@ SRC="${1:?Usage: prepare-waffil-core.sh <mihon-checkout>}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 test -d "$SRC/.git"
 test -f "$SRC/LICENSE"
+
+# Refuse to rewrite any repository other than the exact pinned Mihon source.
+EXPECTED_UPSTREAM="https://github.com/mihonapp/mihon.git"
+EXPECTED_COMMIT="f8e30a86086020aaee1e89a9d015373b1a4ff026"
+actual_upstream="$(git -C "$SRC" remote get-url origin)"
+actual_commit="$(git -C "$SRC" rev-parse HEAD)"
+if [[ "$actual_upstream" != "$EXPECTED_UPSTREAM" || "$actual_commit" != "$EXPECTED_COMMIT" ]]; then
+    echo "::error::Refusing to prepare an unexpected upstream repository or revision."
+    exit 1
+fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 cp "$ROOT/.github/workflows/waffil-core-import.yml" "$tmp/workflow.yml"
