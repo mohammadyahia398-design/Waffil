@@ -1,206 +1,247 @@
 package com.waffil.app
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
-import androidx.activity.compose.BackHandler
+import android.provider.OpenableColumns
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
-import com.waffil.app.ui.more.MoreScreen
-import com.waffil.app.ui.theme.DuoIcon
-import com.waffil.app.ui.theme.DuoKind
-import com.waffil.app.ui.theme.Green
-import com.waffil.app.ui.theme.Ink
-import com.waffil.app.ui.theme.Mint
-import com.waffil.app.ui.theme.Muted
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.fragment.app.FragmentActivity
-import com.waffil.app.data.settings.SettingsRepository
-import com.waffil.app.data.settings.ThemeMode
-import com.waffil.app.ui.browse.BrowseScreen
-import com.waffil.app.ui.downloads.DownloadsScreen
-import com.waffil.app.ui.extensions.ExtensionsScreen
-import com.waffil.app.ui.history.HistoryScreen
-import com.waffil.app.ui.library.LibraryScreen
-import com.waffil.app.ui.lock.LockScreen
-import com.waffil.app.ui.lock.shouldRelock
-import com.waffil.app.ui.manga.MangaScreen
-import com.waffil.app.ui.reader.ReaderScreen
-import com.waffil.app.ui.settings.SettingsScreen
-import com.waffil.app.ui.updates.UpdatesScreen
-import com.waffil.app.data.updates.EXTRA_OPEN_UPDATES
-import com.waffil.app.ui.theme.Canvas
-import com.waffil.app.ui.theme.WaffilTheme
-import org.koin.android.ext.android.inject
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-/** FragmentActivity (a ComponentActivity) is required by the biometric prompt. */
-class MainActivity : FragmentActivity() {
-    private val settingsRepository: SettingsRepository by inject()
+private val Ink = Color(0xFF172A27)
+private val Muted = Color(0xFF71807B)
+private val Canvas = Color(0xFFF4F6F2)
+private val Green = Color(0xFF1E594A)
+private val Warning = Color(0xFFB3261E)
 
-    // Starts locked; cleared at once when App lock is off.
-    private var locked by mutableStateOf(true)
-    private var backgroundedAt = 0L
-    // Set by the new-chapters notification; WaffilRoot switches to Updates and clears it.
-    private var openUpdates by mutableStateOf(false)
+data class LocalBook(val uri: Uri, val name: String)
 
+class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        savedInstanceState?.let {
-            locked = it.getBoolean(KEY_LOCKED, true)
-            backgroundedAt = it.getLong(KEY_BACKGROUNDED_AT, 0L)
-        }
-        if (savedInstanceState == null) openUpdates = intent.wantsUpdates()
         setContent {
-            val settings by settingsRepository.settings.collectAsState(initial = null)
-            val current = settings
-            WaffilTheme(mode = current?.theme ?: ThemeMode.SYSTEM) {
-                if (current == null) {
-                    // Settings not loaded yet: show nothing rather than flash the library before the lock.
-                    Box(Modifier.fillMaxSize().background(Canvas))
-                } else {
-                    LaunchedEffect(current.appLock) { if (!current.appLock) locked = false }
-                    Box(Modifier.fillMaxSize()) {
-                        WaffilRoot(openUpdates = openUpdates, onUpdatesOpened = { openUpdates = false })
-                        if (current.appLock && locked) LockScreen(this@MainActivity, onUnlocked = { locked = false })
-                    }
-                }
+            MaterialTheme(
+                colorScheme = androidx.compose.material3.lightColorScheme(
+                    primary = Green, onPrimary = Color.White, background = Canvas,
+                    surface = Color.White, onSurface = Ink, secondary = Color(0xFFB9D6C9)
+                )
+            ) { WaffilLibrary() }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WaffilLibrary() {
+    val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences("waffil_library", 0) }
+    val books = remember {
+        mutableStateListOf<LocalBook>().apply {
+            preferences.getStringSet("items", emptySet()).orEmpty().forEach { value ->
+                val uri = runCatching { Uri.parse(value) }.getOrNull() ?: return@forEach
+                add(LocalBook(uri, BookNames.resolve(displayName(context, uri), uri.lastPathSegment)))
             }
         }
     }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        if (intent.wantsUpdates()) openUpdates = true
-    }
-
-    private fun Intent?.wantsUpdates(): Boolean = this?.getBooleanExtra(EXTRA_OPEN_UPDATES, false) == true
-
-    override fun onStart() {
-        super.onStart()
-        if (shouldRelock(backgroundedAt, System.currentTimeMillis())) locked = true
-        backgroundedAt = 0L
-    }
-
-    override fun onStop() {
-        super.onStop()
-        if (!isChangingConfigurations) backgroundedAt = System.currentTimeMillis()
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putBoolean(KEY_LOCKED, locked)
-        outState.putLong(KEY_BACKGROUNDED_AT, backgroundedAt)
-    }
-
-    private companion object {
-        const val KEY_LOCKED = "locked"
-        const val KEY_BACKGROUNDED_AT = "backgrounded_at"
-    }
-}
-
-/** Bottom-bar destinations. */
-private enum class Tab(val label: String, val icon: DuoKind) {
-    LIBRARY("Library", DuoKind.BOOK),
-    UPDATES("Updates", DuoKind.UPDATES),
-    HISTORY("History", DuoKind.HISTORY),
-    BROWSE("Browse", DuoKind.BROWSE),
-    MORE("More", DuoKind.MORE),
-}
-
-/**
- * A tab sits at the bottom; full screens stack on top of it and hide the bar:
- * tab -> (extensions | settings | downloads) -> manga -> reader.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun WaffilRoot(openUpdates: Boolean = false, onUpdatesOpened: () -> Unit = {}) {
-    var tab by rememberSaveable { mutableStateOf(Tab.LIBRARY) }
-    var chapterId by rememberSaveable { mutableLongStateOf(NONE) }
-    var mangaId by rememberSaveable { mutableLongStateOf(NONE) }
-    var showExtensions by rememberSaveable { mutableStateOf(false) }
-    var showSettings by rememberSaveable { mutableStateOf(false) }
-    var showDownloads by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(openUpdates) {
-        if (openUpdates) {
-            showDownloads = false
-            chapterId = NONE
-            mangaId = NONE
-            showExtensions = false
-            showSettings = false
-            tab = Tab.UPDATES
-            onUpdatesOpened()
+    // uri -> true when the file can still be read; missing key means "not checked yet".
+    val availability = remember { mutableStateMapOf<String, Boolean>() }
+    LaunchedEffect(books.size) {
+        val snapshot = books.toList()
+        val results = withContext(Dispatchers.IO) {
+            snapshot.associate { it.uri.toString() to BookAccess.isReadable(context, it.uri) }
         }
+        results.forEach { (key, readable) -> availability[key] = readable }
     }
-
-    val onTabRoot = !showDownloads && chapterId == NONE && mangaId == NONE && !showExtensions && !showSettings
-
-    fun back() {
-        when {
-            showDownloads -> showDownloads = false
-            chapterId != NONE -> chapterId = NONE
-            mangaId != NONE -> mangaId = NONE
-            showExtensions -> showExtensions = false
-            showSettings -> showSettings = false
-            tab != Tab.LIBRARY -> tab = Tab.LIBRARY
+    val picker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { selected ->
+        if (selected.isEmpty()) return@rememberLauncherForActivityResult
+        var added = 0
+        var skipped = 0
+        var persistFailed = false
+        selected.forEach { uri ->
+            val name = displayName(context, uri)
+            if (!FileTypes.isSupported(name)) {
+                skipped++
+            } else if (books.none { it.uri == uri }) {
+                try {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: SecurityException) {
+                    persistFailed = true
+                }
+                books.add(LocalBook(uri, BookNames.resolve(name, uri.lastPathSegment)))
+                availability[uri.toString()] = true
+                added++
+            }
         }
+        preferences.edit().putStringSet("items", books.map { it.uri.toString() }.toSet()).apply()
+        val message = when {
+            persistFailed -> "Added, but this location may need to be re-added after a restart."
+            skipped > 0 && added == 0 -> "Unsupported file type. Use CBZ, CBR, CB7, ZIP, RAR or PDF."
+            skipped > 0 -> "$added added, $skipped skipped (unsupported type)."
+            else -> null
+        }
+        if (message != null) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
     }
-    // On a tab other than Library, Back returns to Library; on Library it leaves the app.
-    BackHandler(enabled = !onTabRoot || tab != Tab.LIBRARY) { back() }
 
     Scaffold(
         containerColor = Canvas,
-        // Each screen keeps handling its own insets; this Scaffold only reserves room for the bar.
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = { if (onTabRoot) WaffilBottomBar(selected = tab, onSelect = { tab = it }) },
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("WAFFIL", fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp, color = Ink)
+                        Text("YOUR PERSONAL COMIC SHELF", fontSize = 9.sp, letterSpacing = 1.5.sp, color = Muted)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Canvas)
+            )
+        }
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            when {
-                showDownloads -> DownloadsScreen(onBack = { back() })
-                chapterId != NONE -> ReaderScreen(chapterId = chapterId, onBack = { back() })
-                mangaId != NONE -> MangaScreen(
-                    mangaId = mangaId,
-                    onOpenChapter = { chapterId = it },
-                    onBack = { back() },
-                    onOpenDownloads = { showDownloads = true },
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item { HeroCard(count = books.size, onAdd = { picker.launch(arrayOf("*/*")) }) }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("MY LIBRARY", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp, color = Muted)
+                    Text("${books.size} ${if (books.size == 1) "FILE" else "FILES"}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Green)
+                }
+            }
+            if (books.isEmpty()) {
+                item { EmptyLibrary(onAdd = { picker.launch(arrayOf("*/*")) }) }
+            } else {
+                items(books, key = { it.uri.toString() }) { book ->
+                    BookRow(
+                        book = book,
+                        available = availability[book.uri.toString()] != false,
+                        onOpen = {
+                            val result = openWithExternalApp(context, book.uri)
+                            if (result == OpenResult.Unreadable) availability[book.uri.toString()] = false
+                            val message = when (result) {
+                                OpenResult.Started -> null
+                                OpenResult.NoViewer -> "No installed app can open this file type."
+                                OpenResult.Unreadable -> "This file is no longer accessible. Remove it and add it again."
+                            }
+                            if (message != null) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        },
+                        onRemove = {
+                            books.remove(book)
+                            availability.remove(book.uri.toString())
+                            preferences.edit().putStringSet("items", books.map { it.uri.toString() }.toSet()).apply()
+                            runCatching {
+                                context.contentResolver.releasePersistableUriPermission(book.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                        }
+                    )
+                }
+            }
+            item {
+                Text(
+                    "Waffil currently organizes local files. The built-in comic reader and online source engine are being added next.",
+                    color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 28.dp)
                 )
-                showExtensions -> ExtensionsScreen(onBack = { back() })
-                showSettings -> SettingsScreen(onBack = { back() }, onOpenDownloads = { showDownloads = true })
-                else -> when (tab) {
-                    Tab.LIBRARY -> LibraryScreen(onOpenManga = { mangaId = it })
-                    Tab.UPDATES -> UpdatesScreen(onOpenChapter = { chapterId = it })
-                    Tab.HISTORY -> HistoryScreen(onOpenChapter = { chapterId = it })
-                    Tab.BROWSE -> BrowseScreen(
-                        onOpenManga = { mangaId = it },
-                        onOpenExtensions = { showExtensions = true },
-                    )
-                    Tab.MORE -> MoreScreen(
-                        onOpenDownloads = { showDownloads = true },
-                        onOpenExtensions = { showExtensions = true },
-                        onOpenSettings = { showSettings = true },
-                    )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroCard(count: Int, onAdd: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = Green)
+    ) {
+        Box(
+            modifier = Modifier.background(
+                Brush.linearGradient(listOf(Color(0xFF163B34), Color(0xFF2C7560), Color(0xFF4B9278)))
+            ).padding(22.dp)
+        ) {
+            Column {
+                Surface(color = Color.White.copy(alpha = 0.14f), shape = CircleShape) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Text("A SHELF OF YOUR OWN", color = Color.White, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.height(22.dp))
+                Text("Stories,\nkept close.", color = Color.White, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp)
+                Spacer(Modifier.height(8.dp))
+                Text("$count local ${if (count == 1) "title" else "titles"} in your collection", color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp)
+                Spacer(Modifier.height(22.dp))
+                Button(
+                    onClick = onAdd,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Green),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Add local files", modifier = Modifier.padding(start = 7.dp), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -208,26 +249,85 @@ private fun WaffilRoot(openUpdates: Boolean = false, onUpdatesOpened: () -> Unit
 }
 
 @Composable
-private fun WaffilBottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-        Tab.entries.forEach { item ->
-            val isSelected = item == selected
-            NavigationBarItem(
-                selected = isSelected,
-                onClick = { onSelect(item) },
-                icon = { DuoIcon(item.icon, tint = if (isSelected) Green else Muted) },
-                label = {
-                    Text(
-                        item.label,
-                        fontSize = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) Ink else Muted,
-                    )
-                },
-                colors = NavigationBarItemDefaults.colors(indicatorColor = Mint),
-            )
+private fun EmptyLibrary(onAdd: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White).padding(horizontal = 22.dp, vertical = 30.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier.size(58.dp).clip(CircleShape).background(Color(0xFFEAF2ED)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = Green, modifier = Modifier.size(27.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("Your shelf is waiting", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Spacer(Modifier.height(6.dp))
+        Text("Add a comic archive or PDF from your device to start building your library.", fontSize = 12.sp, lineHeight = 18.sp, color = Muted)
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onAdd, shape = RoundedCornerShape(12.dp)) { Text("Choose files") }
+    }
+}
+
+@Composable
+private fun BookRow(book: LocalBook, available: Boolean, onOpen: () -> Unit, onRemove: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, top = 13.dp, bottom = 13.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFFEAF2ED)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = Green)
+            }
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(book.name, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (available) "Saved on this device" else "File unavailable - remove it and add it again",
+                    color = if (available) Muted else Warning,
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
+            }
+            IconButton(onClick = onOpen, enabled = available) {
+                Icon(Icons.Outlined.OpenInNew, contentDescription = "Open with another app", tint = if (available) Green else Muted)
+            }
+            IconButton(onClick = onRemove) {
+                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove from Waffil", tint = Muted)
+            }
         }
     }
 }
 
-private const val NONE = -1L
+private fun displayName(context: Context, uri: Uri): String? =
+    runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull()
+
+private enum class OpenResult { Started, NoViewer, Unreadable }
+
+private fun openWithExternalApp(context: Context, uri: Uri): OpenResult {
+    if (!BookAccess.isReadable(context, uri)) return OpenResult.Unreadable
+    val mime = context.contentResolver.getType(uri) ?: FileTypes.mimeFor(uri.lastPathSegment)
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mime)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    return try {
+        context.startActivity(Intent.createChooser(intent, "Open with"))
+        OpenResult.Started
+    } catch (_: ActivityNotFoundException) {
+        OpenResult.NoViewer
+    } catch (_: SecurityException) {
+        OpenResult.Unreadable
+    }
+}
