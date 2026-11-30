@@ -22,6 +22,11 @@ enum class LibraryDisplay(val label: String) {
     fun next(): LibraryDisplay = entries[(ordinal + 1) % entries.size]
 }
 
+/** How often online titles are checked for new chapters in the background. */
+enum class UpdateInterval(val label: String, val hours: Long) {
+    OFF("Off", 0), H6("Every 6 hours", 6), H12("Every 12 hours", 12), H24("Daily", 24);
+}
+
 data class Settings(
     val defaultReaderMode: ReaderMode = ReaderMode.PAGED_RTL,
     val keepScreenOn: Boolean = true,
@@ -29,6 +34,9 @@ data class Settings(
     val libraryDisplay: LibraryDisplay = LibraryDisplay.GRID,
     val appLock: Boolean = false,
     val deleteReadDownloads: Boolean = false,
+    val updateInterval: UpdateInterval = UpdateInterval.OFF,
+    val updateWifiOnly: Boolean = true,
+    val updateCharging: Boolean = false,
 )
 
 private val Context.settingsStore by preferencesDataStore(name = "waffil_settings")
@@ -40,6 +48,9 @@ class SettingsRepository(private val context: Context) {
     private val displayKey = stringPreferencesKey("library_display")
     private val lockKey = booleanPreferencesKey("app_lock")
     private val deleteReadKey = booleanPreferencesKey("delete_read_downloads")
+    private val updateIntervalKey = stringPreferencesKey("update_interval")
+    private val updateWifiKey = booleanPreferencesKey("update_wifi_only")
+    private val updateChargingKey = booleanPreferencesKey("update_charging")
 
     val settings: Flow<Settings> = context.settingsStore.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
@@ -71,6 +82,18 @@ class SettingsRepository(private val context: Context) {
         context.settingsStore.edit { it[deleteReadKey] = enabled }
     }
 
+    suspend fun setUpdateInterval(interval: UpdateInterval) {
+        context.settingsStore.edit { it[updateIntervalKey] = interval.name }
+    }
+
+    suspend fun setUpdateWifiOnly(enabled: Boolean) {
+        context.settingsStore.edit { it[updateWifiKey] = enabled }
+    }
+
+    suspend fun setUpdateCharging(enabled: Boolean) {
+        context.settingsStore.edit { it[updateChargingKey] = enabled }
+    }
+
     private fun Preferences.toSettings() = Settings(
         defaultReaderMode = ReaderMode.entries.firstOrNull { it.name == this[modeKey] } ?: ReaderMode.PAGED_RTL,
         keepScreenOn = this[keepOnKey] ?: true,
@@ -78,5 +101,8 @@ class SettingsRepository(private val context: Context) {
         libraryDisplay = LibraryDisplay.entries.firstOrNull { it.name == this[displayKey] } ?: LibraryDisplay.GRID,
         appLock = this[lockKey] ?: false,
         deleteReadDownloads = this[deleteReadKey] ?: false,
+        updateInterval = UpdateInterval.entries.firstOrNull { it.name == this[updateIntervalKey] } ?: UpdateInterval.OFF,
+        updateWifiOnly = this[updateWifiKey] ?: true,
+        updateCharging = this[updateChargingKey] ?: false,
     )
 }

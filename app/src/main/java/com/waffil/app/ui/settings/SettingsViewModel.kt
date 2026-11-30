@@ -11,6 +11,7 @@ import com.waffil.app.data.repository.LibraryRepository
 import com.waffil.app.data.settings.Settings
 import com.waffil.app.data.settings.SettingsRepository
 import com.waffil.app.data.settings.ThemeMode
+import com.waffil.app.data.settings.UpdateInterval
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,6 +38,9 @@ sealed interface SettingsAction {
     data object ClearCache : SettingsAction
     data class SetDeleteReadDownloads(val enabled: Boolean) : SettingsAction
     data object DeleteAllDownloads : SettingsAction
+    data class SetUpdateInterval(val interval: UpdateInterval) : SettingsAction
+    data class SetUpdateWifiOnly(val enabled: Boolean) : SettingsAction
+    data class SetUpdateCharging(val enabled: Boolean) : SettingsAction
     data object DismissMessage : SettingsAction
 }
 
@@ -93,6 +97,9 @@ class SettingsViewModel(
             SettingsAction.DeleteAllDownloads -> runBusy("Could not delete downloads") {
                 runCatching { downloads.clearAll() }.onSuccess { report("All downloads deleted") }
             }
+            is SettingsAction.SetUpdateInterval -> launchIo { settingsRepository.setUpdateInterval(action.interval) }
+            is SettingsAction.SetUpdateWifiOnly -> launchIo { settingsRepository.setUpdateWifiOnly(action.enabled) }
+            is SettingsAction.SetUpdateCharging -> launchIo { settingsRepository.setUpdateCharging(action.enabled) }
             SettingsAction.DismissMessage -> _state.update { it.copy(message = null) }
         }
     }

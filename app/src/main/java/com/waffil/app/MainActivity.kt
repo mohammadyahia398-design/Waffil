@@ -1,5 +1,6 @@
 package com.waffil.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -47,6 +48,8 @@ import com.waffil.app.ui.lock.shouldRelock
 import com.waffil.app.ui.manga.MangaScreen
 import com.waffil.app.ui.reader.ReaderScreen
 import com.waffil.app.ui.settings.SettingsScreen
+import com.waffil.app.ui.updates.UpdatesScreen
+import com.waffil.app.data.updates.EXTRA_OPEN_UPDATES
 import com.waffil.app.ui.theme.Canvas
 import com.waffil.app.ui.theme.WaffilTheme
 import org.koin.android.ext.android.inject
@@ -58,6 +61,8 @@ class MainActivity : FragmentActivity() {
     // Starts locked; cleared at once when App lock is off.
     private var locked by mutableStateOf(true)
     private var backgroundedAt = 0L
+    // Set by the new-chapters notification; WaffilRoot switches to Updates and clears it.
+    private var openUpdates by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +70,7 @@ class MainActivity : FragmentActivity() {
             locked = it.getBoolean(KEY_LOCKED, true)
             backgroundedAt = it.getLong(KEY_BACKGROUNDED_AT, 0L)
         }
+        if (savedInstanceState == null) openUpdates = intent.wantsUpdates()
         setContent {
             val settings by settingsRepository.settings.collectAsState(initial = null)
             val current = settings
@@ -75,13 +81,21 @@ class MainActivity : FragmentActivity() {
                 } else {
                     LaunchedEffect(current.appLock) { if (!current.appLock) locked = false }
                     Box(Modifier.fillMaxSize()) {
-                        WaffilRoot()
+                        WaffilRoot(openUpdates = openUpdates, onUpdatesOpened = { openUpdates = false })
                         if (current.appLock && locked) LockScreen(this@MainActivity, onUnlocked = { locked = false })
                     }
                 }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.wantsUpdates()) openUpdates = true
+    }
+
+    private fun Intent?.wantsUpdates(): Boolean = this?.getBooleanExtra(EXTRA_OPEN_UPDATES, false) == true
 
     override fun onStart() {
         super.onStart()
@@ -106,9 +120,10 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-/** Bottom-bar destinations. Updates joins here once its screen exists. */
+/** Bottom-bar destinations. */
 private enum class Tab(val label: String, val icon: DuoKind) {
     LIBRARY("Library", DuoKind.BOOK),
+    UPDATES("Updates", DuoKind.UPDATES),
     HISTORY("History", DuoKind.HISTORY),
     BROWSE("Browse", DuoKind.BROWSE),
     MORE("More", DuoKind.MORE),
@@ -120,13 +135,25 @@ private enum class Tab(val label: String, val icon: DuoKind) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WaffilRoot() {
+private fun WaffilRoot(openUpdates: Boolean = false, onUpdatesOpened: () -> Unit = {}) {
     var tab by rememberSaveable { mutableStateOf(Tab.LIBRARY) }
     var chapterId by rememberSaveable { mutableLongStateOf(NONE) }
     var mangaId by rememberSaveable { mutableLongStateOf(NONE) }
     var showExtensions by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showDownloads by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(openUpdates) {
+        if (openUpdates) {
+            showDownloads = false
+            chapterId = NONE
+            mangaId = NONE
+            showExtensions = false
+            showSettings = false
+            tab = Tab.UPDATES
+            onUpdatesOpened()
+        }
+    }
 
     val onTabRoot = !showDownloads && chapterId == NONE && mangaId == NONE && !showExtensions && !showSettings
 
@@ -163,6 +190,7 @@ private fun WaffilRoot() {
                 showSettings -> SettingsScreen(onBack = { back() }, onOpenDownloads = { showDownloads = true })
                 else -> when (tab) {
                     Tab.LIBRARY -> LibraryScreen(onOpenManga = { mangaId = it })
+                    Tab.UPDATES -> UpdatesScreen(onOpenChapter = { chapterId = it })
                     Tab.HISTORY -> HistoryScreen(onOpenChapter = { chapterId = it })
                     Tab.BROWSE -> BrowseScreen(
                         onOpenManga = { mangaId = it },

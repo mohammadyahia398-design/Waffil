@@ -24,6 +24,7 @@ import com.waffil.app.ui.library.LibraryViewModel
 import com.waffil.app.ui.manga.MangaViewModel
 import com.waffil.app.ui.reader.ReaderViewModel
 import com.waffil.app.ui.settings.SettingsViewModel
+import com.waffil.app.ui.updates.UpdatesViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
@@ -63,6 +64,7 @@ val networkModule = module {
     viewModelOf(::BrowseViewModel)
     viewModelOf(::ExtensionsViewModel)
     viewModelOf(::DownloadsViewModel)
+    viewModelOf(::UpdatesViewModel)
 }
 
 val libraryModule = module {

@@ -88,6 +88,17 @@ data class HistoryRow(
     val lastReadAt: Long,
 )
 
+/** A chapter that arrived after its title was added to the library, for the Updates tab. */
+data class UpdateRow(
+    val chapterId: Long,
+    val mangaId: Long,
+    val mangaTitle: String,
+    val coverPath: String?,
+    val chapterName: String,
+    val read: Boolean,
+    val addedAt: Long,
+)
+
 enum class DownloadStatus { QUEUED, DOWNLOADING, PAUSED, FAILED, DONE }
 
 /** One chapter saved (or waiting to be saved) on the device for offline reading. */

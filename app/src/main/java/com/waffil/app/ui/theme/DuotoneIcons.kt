@@ -29,7 +29,7 @@ enum class DuoKind {
     BACK, SEARCH, CLOSE, ADD, REFRESH, SORT, FILTERS, SETTINGS, MORE, DELETE,
     DOWNLOAD, DOWNLOAD_DONE, QUEUED, PAUSE, PLAY, SKIP_PREVIOUS, SKIP_NEXT, ERROR, LOCK, BOOK,
     STAR, STAR_OUTLINE, BOOKMARK, BOOKMARK_OUTLINE, GRID, COMPACT, LIST, SWAP, NEW_FOLDER,
-    BROWSE, HISTORY, EXTENSIONS,
+    BROWSE, HISTORY, EXTENSIONS, UPDATES,
 }
 
 private const val BACK_ALPHA = 0.35f
@@ -291,6 +291,12 @@ private class Pen(val s: DrawScope, val u: Float, val f: Color, val b: Color) {
                 rr(4f, 8.5f, 16f, 11.5f, 3f, b)
                 rr(8.5f, 3.5f, 7f, 6f, 2.2f, f)
                 line(8f, 14.5f, 16f, 14.5f, f)
+            }
+            DuoKind.UPDATES -> {
+                fill(floatArrayOf(12f, 3.5f, 16.5f, 6f, 17.5f, 11f, 18f, 15f, 20f, 17.5f, 4f, 17.5f, 6f, 15f, 6.5f, 11f, 7.5f, 6f), b)
+                line(4.5f, 17.5f, 19.5f, 17.5f, f, 2.2f)
+                arc(12f, 18.5f, 2.6f, 0f, 180f, f, 2.2f)
+                dot(12f, 3.2f, 1.3f, f)
             }
         }
     }

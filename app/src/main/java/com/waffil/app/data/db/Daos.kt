@@ -123,6 +123,33 @@ interface ChapterDao {
         """
     )
     fun observeHistory(): Flow<List<HistoryRow>>
+
+    /** Chapters found after the title was added (a minute of slack skips the first chapter sync). */
+    @Query(
+        """
+        SELECT c.id AS chapterId, c.mangaId AS mangaId, m.title AS mangaTitle, m.coverPath AS coverPath,
+            c.name AS chapterName, c.read AS read, c.addedAt AS addedAt
+        FROM chapters c INNER JOIN manga m ON m.id = c.mangaId
+        WHERE c.addedAt > m.addedAt + 60000
+        ORDER BY c.addedAt DESC, c.sortIndex DESC
+        LIMIT 500
+        """
+    )
+    fun observeUpdates(): Flow<List<UpdateRow>>
+
+    @Query(
+        """
+        SELECT c.id AS chapterId, c.mangaId AS mangaId, m.title AS mangaTitle, m.coverPath AS coverPath,
+            c.name AS chapterName, c.read AS read, c.addedAt AS addedAt
+        FROM chapters c INNER JOIN manga m ON m.id = c.mangaId
+        WHERE c.addedAt >= :since AND c.addedAt > m.addedAt + 60000
+        ORDER BY c.addedAt DESC, c.sortIndex DESC
+        """
+    )
+    suspend fun updatesSince(since: Long): List<UpdateRow>
+
+    @Query("UPDATE chapters SET read = 1 WHERE id IN (SELECT c.id FROM chapters c INNER JOIN manga m ON m.id = c.mangaId WHERE c.addedAt > m.addedAt + 60000)")
+    suspend fun markAllUpdatesRead()
 }
 
 @Dao

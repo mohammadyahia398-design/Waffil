@@ -41,6 +41,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.waffil.app.data.db.ReaderMode
 import com.waffil.app.data.downloads.formatBytes
 import com.waffil.app.data.settings.ThemeMode
+import com.waffil.app.data.settings.UpdateInterval
+import android.Manifest
+import android.os.Build
 import com.waffil.app.ui.lock.AppLock
 import kotlinx.coroutines.launch
 import com.waffil.app.ui.theme.Canvas
@@ -76,6 +79,17 @@ fun SettingsScreen(onBack: () -> Unit, onOpenDownloads: () -> Unit = {}, viewMod
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.onAction(SettingsAction.RestoreBackup(it)) }
     }
+    // Android 13+ asks before an app may post the new-chapters notification.
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) scope.launch { snackbar.showSnackbar("Updates will still run, but without notifications.") }
+    }
+    fun setUpdateInterval(interval: UpdateInterval) {
+        viewModel.onAction(SettingsAction.SetUpdateInterval(interval))
+        if (interval != UpdateInterval.OFF && Build.VERSION.SDK_INT >= 33) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     LaunchedEffect(state.message) {
         state.message?.let {
             snackbar.showSnackbar(it)
@@ -134,6 +148,28 @@ fun SettingsScreen(onBack: () -> Unit, onOpenDownloads: () -> Unit = {}, viewMod
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Keep screen on while reading", color = Ink, fontSize = 14.sp)
                 Switch(checked = state.settings.keepScreenOn, onCheckedChange = { viewModel.onAction(SettingsAction.SetKeepScreenOn(it)) })
+            }
+
+            SectionTitle("Library updates")
+            Text("Check online titles for new chapters", color = Ink, fontSize = 14.sp)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UpdateInterval.entries.forEach { interval ->
+                    FilterChip(
+                        selected = state.settings.updateInterval == interval,
+                        onClick = { setUpdateInterval(interval) },
+                        label = { Text(interval.label) },
+                    )
+                }
+            }
+            if (state.settings.updateInterval != UpdateInterval.OFF) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Only on Wi-Fi", color = Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Switch(checked = state.settings.updateWifiOnly, onCheckedChange = { viewModel.onAction(SettingsAction.SetUpdateWifiOnly(it)) })
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Only while charging", color = Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Switch(checked = state.settings.updateCharging, onCheckedChange = { viewModel.onAction(SettingsAction.SetUpdateCharging(it)) })
+                }
             }
 
             SectionTitle("Privacy")
