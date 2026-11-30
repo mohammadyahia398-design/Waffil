@@ -10,6 +10,8 @@ import com.waffil.app.data.db.MIGRATION_3_4
 import com.waffil.app.data.db.WaffilDatabase
 import com.waffil.app.data.downloads.DownloadRepository
 import com.waffil.app.data.extensions.ExtensionInstaller
+import com.waffil.app.data.extensions.ExtensionLoader
+import com.waffil.app.data.extensions.ExtensionRegistry
 import com.waffil.app.data.extensions.ExtensionRepository
 import com.waffil.app.data.remote.OnlineRepository
 import com.waffil.app.data.repository.LibraryRepository
@@ -57,7 +59,9 @@ val networkModule = module {
             }
             .build()
     }
-    single { OnlineRepository(androidContext(), get(), get(), get(), get()) }
+    single { ExtensionLoader(androidContext()) }
+    single { ExtensionRegistry(get(), get(), get()) }
+    single { OnlineRepository(androidContext(), get(), get(), get(), get(), get()) }
     single { DownloadRepository(androidContext(), get(), get(), get(), get()) }
     single { ExtensionRepository(androidContext(), get(), get()) }
     single { ExtensionInstaller(androidContext(), get()) }

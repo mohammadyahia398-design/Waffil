@@ -102,6 +102,20 @@ class BrowseViewModel(
 
     init {
         load(reset = true)
+        // Sources of installed extensions appear after they finish loading.
+        viewModelScope.launch {
+            repository.sourcesFlow.collect { list ->
+                val current = _state.value.sourceId
+                val keep = list.any { it.id == current }
+                _state.update {
+                    it.copy(
+                        sources = list.map { s -> SourceItem(s.id, s.name) },
+                        sourceId = if (keep) current else list.firstOrNull()?.id.orEmpty(),
+                    )
+                }
+                if (!keep) load(reset = true)
+            }
+        }
     }
 
     fun onAction(action: BrowseAction) {

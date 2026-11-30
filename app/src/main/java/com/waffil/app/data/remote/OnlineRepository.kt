@@ -7,8 +7,11 @@ import com.waffil.app.data.db.ChapterEntity
 import com.waffil.app.data.db.ComicType
 import com.waffil.app.data.db.MangaEntity
 import com.waffil.app.data.db.WaffilDatabase
+import com.waffil.app.data.extensions.ExtensionRegistry
 import com.waffil.app.data.settings.SettingsRepository
 import com.waffil.app.data.source.PageSource
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
@@ -22,12 +25,18 @@ class OnlineRepository(
     private val client: OkHttpClient,
     private val settings: SettingsRepository,
     dispatchers: DispatcherProvider,
+    private val registry: ExtensionRegistry,
 ) {
     private val io = dispatchers.io()
     private val mangaDao = db.mangaDao()
     private val chapterDao = db.chapterDao()
 
-    val sources: List<OnlineSource> = listOf("en", "ar").map { MangaDexSource(it, client, io) }
+    private val builtIn: List<OnlineSource> = listOf("en", "ar").map { MangaDexSource(it, client, io) }
+
+    /** Built-in catalogues plus the sources of installed Mihon extensions. */
+    val sources: List<OnlineSource> get() = builtIn + registry.sources.value
+
+    val sourcesFlow: Flow<List<OnlineSource>> = registry.sources.map { builtIn + it }
 
     fun source(id: String): OnlineSource? = sources.firstOrNull { it.id == id }
 
@@ -98,7 +107,7 @@ class OnlineRepository(
         val source = requireSource(manga.source)
         val urls = source.pageUrls(RemoteKeys.remoteUrl(chapter.uri))
         if (urls.size != chapter.pageCount) chapterDao.updatePageCount(chapter.id, urls.size)
-        OnlinePageSource(urls, pageDir(chapter.id), client, io)
+        OnlinePageSource(urls, pageDir(chapter.id), io) { url -> source.image(url, client) }
     }
 
     fun isOnline(manga: MangaEntity): Boolean = source(manga.source) != null

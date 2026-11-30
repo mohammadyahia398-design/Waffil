@@ -1,6 +1,11 @@
 package com.waffil.app.data.remote
 
 import com.waffil.app.data.db.ComicType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 
 /** A title as a source lists it. [url] is the source's own key for it. */
 data class RemoteManga(
@@ -75,6 +80,11 @@ interface OnlineSource {
 
     suspend fun browse(query: String, page: Int, filters: BrowseFilters): RemotePage =
         if (query.isBlank()) popular(page) else search(query, page)
+
+    /** Downloads one entry of [pageUrls]. The caller closes the response. Sources may add headers. */
+    suspend fun image(url: String, client: OkHttpClient): Response = withContext(Dispatchers.IO) {
+        client.newCall(Request.Builder().url(url).build()).execute()
+    }
 }
 
 /** Library keys are prefixed with the source id so the same title from two sources never clashes. */

@@ -181,6 +181,7 @@ fun ExtensionsScreen(
                     ExtensionRow(
                         ext = ext,
                         installed = state.installed[ext.pkg],
+                        loadError = state.loadErrors[ext.pkg],
                         busy = ext.pkg in state.busy,
                         onAction = viewModel::onAction,
                     )
@@ -202,6 +203,7 @@ fun ExtensionsScreen(
 private fun ExtensionRow(
     ext: ExtensionInfo,
     installed: InstalledExtension?,
+    loadError: String?,
     busy: Boolean,
     onAction: (ExtensionsAction) -> Unit,
 ) {
@@ -231,6 +233,9 @@ private fun ExtensionRow(
             color = Muted,
             fontSize = 12.sp,
         )
+        if (installed != null && loadError != null) {
+            Text("Could not load: $loadError", color = Muted, fontSize = 12.sp)
+        }
         Row(
             Modifier.fillMaxWidth().padding(top = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
