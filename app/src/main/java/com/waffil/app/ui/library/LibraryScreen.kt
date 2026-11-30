@@ -26,6 +26,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import com.waffil.app.ui.theme.GlassIcon
+import com.waffil.app.ui.theme.GlassKind
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CreateNewFolder
@@ -150,10 +152,10 @@ fun LibraryScreen(
                     },
                     actions = {
                         IconButton(onClick = onOpenBrowse) {
-                            Icon(Icons.Outlined.Explore, contentDescription = "Browse", tint = Green)
+                            GlassIcon(GlassKind.BROWSE, contentDescription = "Browse")
                         }
                         IconButton(onClick = onOpenHistory) {
-                            Icon(Icons.Outlined.History, contentDescription = "History", tint = Green)
+                            GlassIcon(GlassKind.HISTORY, contentDescription = "History")
                         }
                         if (state.isScanning) {
                             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -176,7 +178,7 @@ fun LibraryScreen(
                         )
                     }
                     IconButton(onClick = onOpenSettings) {
-                            Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Green)
+                            GlassIcon(GlassKind.SETTINGS, contentDescription = "Settings")
                         }
                         Box {
                             IconButton(onClick = { sortMenu = true }) {

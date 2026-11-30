@@ -27,6 +27,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import com.waffil.app.ui.theme.GlassIcon
+import com.waffil.app.ui.theme.GlassKind
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Extension
@@ -147,7 +149,7 @@ fun BrowseScreen(
                             }
                         }
                         IconButton(onClick = onOpenExtensions) {
-                            Icon(Icons.Outlined.Extension, contentDescription = "Extensions", tint = Green)
+                            GlassIcon(GlassKind.EXTENSIONS, contentDescription = "Extensions")
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Canvas),
