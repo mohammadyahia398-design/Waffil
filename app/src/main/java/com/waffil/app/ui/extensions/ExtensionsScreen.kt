@@ -1,5 +1,6 @@
 package com.waffil.app.ui.extensions
 
+import android.content.ActivityNotFoundException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,18 +25,24 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -42,9 +50,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.waffil.app.data.extensions.ExtensionInfo
+import com.waffil.app.data.extensions.ExtensionStatus
+import com.waffil.app.data.extensions.InstalledExtension
 import com.waffil.app.data.extensions.filterExtensions
+import com.waffil.app.data.extensions.statusOf
 import com.waffil.app.ui.theme.Brand
 import com.waffil.app.ui.theme.Canvas
 import com.waffil.app.ui.theme.Green
@@ -61,12 +74,37 @@ fun ExtensionsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
+    val context = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
     val visible = remember(state.extensions, state.query, state.showNsfw) {
         filterExtensions(state.extensions, state.query, state.showNsfw)
     }
 
+    // Installing or removing happens in the system; look again when the user comes back.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onAction(ExtensionsAction.RefreshInstalled) }
+
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is ExtensionsEvent.Launch ->
+                    try {
+                        context.startActivity(event.intent)
+                    } catch (e: ActivityNotFoundException) {
+                        snackbar.showSnackbar("This action is not available on your device.")
+                    }
+            }
+        }
+    }
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            snackbar.showSnackbar(it)
+            viewModel.onAction(ExtensionsAction.DismissMessage)
+        }
+    }
+
     Scaffold(
         containerColor = Canvas,
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text("Extensions", color = Ink, fontWeight = FontWeight.Bold) },
@@ -141,7 +179,14 @@ fun ExtensionsScreen(
                 item {
                     Text("${visible.size} extensions", color = Muted, fontSize = 12.sp)
                 }
-                items(visible, key = { it.pkg }) { ext -> ExtensionRow(ext) }
+                items(visible, key = { it.pkg }) { ext ->
+                    ExtensionRow(
+                        ext = ext,
+                        installed = state.installed[ext.pkg],
+                        busy = ext.pkg in state.busy,
+                        onAction = viewModel::onAction,
+                    )
+                }
             } else if (!state.isLoading && state.error == null) {
                 item {
                     Text(
@@ -156,7 +201,13 @@ fun ExtensionsScreen(
 }
 
 @Composable
-private fun ExtensionRow(ext: ExtensionInfo) {
+private fun ExtensionRow(
+    ext: ExtensionInfo,
+    installed: InstalledExtension?,
+    busy: Boolean,
+    onAction: (ExtensionsAction) -> Unit,
+) {
+    val status = statusOf(ext, installed)
     Column(
         Modifier
             .fillMaxWidth()
@@ -182,5 +233,34 @@ private fun ExtensionRow(ext: ExtensionInfo) {
             color = Muted,
             fontSize = 12.sp,
         )
+        Row(
+            Modifier.fillMaxWidth().padding(top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            when {
+                busy -> CircularProgressIndicator(Modifier.size(22.dp), color = Green, strokeWidth = 2.dp)
+                status == ExtensionStatus.NOT_INSTALLED ->
+                    Button(
+                        onClick = { onAction(ExtensionsAction.Install(ext)) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand, contentColor = Color.White),
+                    ) { Text("Install") }
+                status == ExtensionStatus.UPDATE -> {
+                    Button(
+                        onClick = { onAction(ExtensionsAction.Install(ext)) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand, contentColor = Color.White),
+                    ) { Text("Update") }
+                    TextButton(onClick = { onAction(ExtensionsAction.Uninstall(ext.pkg)) }) {
+                        Text("Uninstall", color = Green)
+                    }
+                }
+                else -> {
+                    Text("Installed", color = Green, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    OutlinedButton(onClick = { onAction(ExtensionsAction.Uninstall(ext.pkg)) }) {
+                        Text("Uninstall", color = Green)
+                    }
+                }
+            }
+        }
     }
 }

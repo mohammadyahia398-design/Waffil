@@ -14,6 +14,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONException
 import timber.log.Timber
+import java.io.File
 import java.io.IOException
 
 private val Context.extensionsStore by preferencesDataStore(name = "waffil_extensions")
@@ -38,6 +39,30 @@ class ExtensionRepository(
 
     suspend fun saveRepoUrl(url: String) {
         context.extensionsStore.edit { it[repoKey] = url }
+    }
+
+    /** Saves the APK of an extension to the cache and returns it, or null on failure. */
+    suspend fun download(info: ExtensionInfo, indexUrl: String): File? = withContext(ioDispatcher) {
+        try {
+            val dir = File(context.cacheDir, "extensions").apply { mkdirs() }
+            val target = File(dir, "${info.pkg}.apk")
+            val request = Request.Builder().url(ExtensionIndexParser.apkUrl(indexUrl, info.apk)).build()
+            client.newBuilder().cache(null).build().newCall(request).execute().use { response ->
+                val body = response.body
+                if (!response.isSuccessful || body == null) {
+                    null
+                } else {
+                    body.byteStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                    target
+                }
+            }
+        } catch (e: IOException) {
+            Timber.w(e, "Extension download failed")
+            null
+        } catch (e: IllegalArgumentException) {
+            Timber.w(e, "Extension download address is not valid")
+            null
+        }
     }
 
     suspend fun fetch(indexUrl: String): FetchResult = withContext(ioDispatcher) {

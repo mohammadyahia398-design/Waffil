@@ -7,6 +7,7 @@ import com.waffil.app.data.backup.BackupRepository
 import com.waffil.app.data.db.MIGRATION_1_2
 import com.waffil.app.data.db.MIGRATION_2_3
 import com.waffil.app.data.db.WaffilDatabase
+import com.waffil.app.data.extensions.ExtensionInstaller
 import com.waffil.app.data.extensions.ExtensionRepository
 import com.waffil.app.data.remote.OnlineRepository
 import com.waffil.app.data.repository.LibraryRepository
@@ -54,6 +55,7 @@ val networkModule = module {
     }
     single { OnlineRepository(androidContext(), get(), get(), get(), get()) }
     single { ExtensionRepository(androidContext(), get(), get()) }
+    single { ExtensionInstaller(androidContext(), get()) }
     viewModelOf(::BrowseViewModel)
     viewModelOf(::ExtensionsViewModel)
 }
