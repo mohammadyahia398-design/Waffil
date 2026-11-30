@@ -1,5 +1,7 @@
 package com.waffil.app.ui.browse
 
+import com.waffil.app.ui.theme.DuoIcon
+import com.waffil.app.ui.theme.DuoKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,14 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import com.waffil.app.ui.theme.GlassIcon
-import com.waffil.app.ui.theme.GlassKind
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Clear
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -42,7 +36,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -135,7 +128,7 @@ fun BrowseScreen(
                     title = { Text("Browse", color = Ink, fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Green)
+                            DuoIcon(DuoKind.BACK, contentDescription = "Back", tint = Green)
                         }
                     },
                     actions = {
@@ -144,12 +137,12 @@ fun BrowseScreen(
                                 BadgedBox(badge = {
                                     if (state.filters.activeCount > 0) Badge { Text("${state.filters.activeCount}") }
                                 }) {
-                                    Icon(Icons.Outlined.Tune, contentDescription = "Filters", tint = Green)
+                                    DuoIcon(DuoKind.FILTERS, contentDescription = "Filters", tint = Green)
                                 }
                             }
                         }
                         IconButton(onClick = onOpenExtensions) {
-                            GlassIcon(GlassKind.EXTENSIONS, contentDescription = "Extensions")
+                            DuoIcon(DuoKind.EXTENSIONS, contentDescription = "Extensions", tint = Green)
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Canvas),
@@ -180,13 +173,13 @@ fun BrowseScreen(
                     onValueChange = { viewModel.onAction(BrowseAction.QueryChanged(it)) },
                     placeholder = { Text("Search titles") },
                     singleLine = true,
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = Muted) },
+                    leadingIcon = { DuoIcon(DuoKind.SEARCH, contentDescription = null, tint = Muted) },
                     trailingIcon = {
                         if (state.query.isNotEmpty()) {
                             IconButton(onClick = {
                                 viewModel.onAction(BrowseAction.QueryChanged(""))
                                 viewModel.onAction(BrowseAction.Search)
-                            }) { Icon(Icons.Outlined.Clear, contentDescription = "Clear search", tint = Muted) }
+                            }) { DuoIcon(DuoKind.CLOSE, contentDescription = "Clear search", tint = Muted) }
                         }
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

@@ -1,5 +1,7 @@
 package com.waffil.app.ui.library
 
+import com.waffil.app.ui.theme.DuoIcon
+import com.waffil.app.ui.theme.DuoKind
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -25,22 +27,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import com.waffil.app.ui.theme.GlassIcon
-import com.waffil.app.ui.theme.GlassKind
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.CreateNewFolder
-import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.ViewList
-import androidx.compose.material.icons.outlined.ViewModule
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,7 +35,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -152,10 +137,10 @@ fun LibraryScreen(
                     },
                     actions = {
                         IconButton(onClick = onOpenBrowse) {
-                            GlassIcon(GlassKind.BROWSE, contentDescription = "Browse")
+                            DuoIcon(DuoKind.BROWSE, contentDescription = "Browse", tint = Green)
                         }
                         IconButton(onClick = onOpenHistory) {
-                            GlassIcon(GlassKind.HISTORY, contentDescription = "History")
+                            DuoIcon(DuoKind.HISTORY, contentDescription = "History", tint = Green)
                         }
                         if (state.isScanning) {
                             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -163,26 +148,26 @@ fun LibraryScreen(
                             }
                         } else {
                             IconButton(onClick = { viewModel.onAction(LibraryAction.Refresh) }) {
-                                Icon(Icons.Outlined.Refresh, contentDescription = "Refresh library", tint = Green)
+                                DuoIcon(DuoKind.REFRESH, contentDescription = "Refresh library", tint = Green)
                             }
                         }
                         IconButton(onClick = { viewModel.onAction(LibraryAction.SetDisplay(state.display.next())) }) {
-                        Icon(
+                        DuoIcon(
                             when (state.display) {
-                                LibraryDisplay.GRID -> Icons.Outlined.GridView
-                                LibraryDisplay.COMPACT -> Icons.Outlined.ViewModule
-                                LibraryDisplay.LIST -> Icons.Outlined.ViewList
+                                LibraryDisplay.GRID -> DuoKind.GRID
+                                LibraryDisplay.COMPACT -> DuoKind.COMPACT
+                                LibraryDisplay.LIST -> DuoKind.LIST
                             },
                             contentDescription = "Display: ${state.display.label}",
                             tint = Green,
                         )
                     }
                     IconButton(onClick = onOpenSettings) {
-                            GlassIcon(GlassKind.SETTINGS, contentDescription = "Settings")
+                            DuoIcon(DuoKind.SETTINGS, contentDescription = "Settings", tint = Green)
                         }
                         Box {
                             IconButton(onClick = { sortMenu = true }) {
-                                Icon(Icons.Outlined.Sort, contentDescription = "Sort", tint = Green)
+                                DuoIcon(DuoKind.SORT, contentDescription = "Sort", tint = Green)
                             }
                             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                                 SortOrder.entries.forEach { order ->
@@ -337,11 +322,11 @@ private fun Hero(count: Int, onAddFiles: () -> Unit, onAddFolder: () -> Unit) {
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Brand),
                     shape = RoundedCornerShape(14.dp),
                 ) {
-                    Icon(Icons.Outlined.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                    DuoIcon(DuoKind.NEW_FOLDER, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text("Add folder", modifier = Modifier.padding(start = 7.dp), fontWeight = FontWeight.SemiBold)
                 }
                 OutlinedButton(onClick = onAddFiles, shape = RoundedCornerShape(14.dp)) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    DuoIcon(DuoKind.ADD, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                     Text("Add files", color = Color.White, modifier = Modifier.padding(start = 7.dp), fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -365,7 +350,7 @@ private fun Cover(manga: MangaEntity, modifier: Modifier, iconSize: Int = 32) {
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = Green, modifier = Modifier.align(Alignment.Center).size(iconSize.dp))
+            DuoIcon(DuoKind.BOOK, contentDescription = null, tint = Green, modifier = Modifier.align(Alignment.Center).size(iconSize.dp))
         }
     }
 }
@@ -379,7 +364,7 @@ private fun Badges(item: MangaWithStats, modifier: Modifier = Modifier) {
             }
         }
         if (item.manga.favorite) {
-            Icon(Icons.Filled.Star, contentDescription = "Favorite", tint = Color(0xFFFFC94D), modifier = Modifier.size(18.dp))
+            DuoIcon(DuoKind.STAR, contentDescription = "Favorite", tint = Color(0xFFFFC94D), modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -398,7 +383,7 @@ private fun MangaTile(item: MangaWithStats, compact: Boolean, onOpen: () -> Unit
             if (!compact) {
                 Box(Modifier.align(Alignment.TopEnd)) {
                     IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = Color.White)
+                        DuoIcon(DuoKind.MORE, contentDescription = "More", tint = Color.White)
                     }
                 }
             }
@@ -431,7 +416,7 @@ private fun MangaRow(item: MangaWithStats, onOpen: () -> Unit, onAction: (Librar
             manga.category?.let { Text(it, color = Green, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
         }
         Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = Muted) }
+            IconButton(onClick = { menu = true }) { DuoIcon(DuoKind.MORE, contentDescription = "More", tint = Muted) }
             MangaMenu(item, expanded = menu, onDismiss = { menu = false }, onAction = onAction)
         }
     }

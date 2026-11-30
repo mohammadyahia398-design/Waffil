@@ -1,5 +1,7 @@
 package com.waffil.app.ui.lock
 
+import com.waffil.app.ui.theme.DuoIcon
+import com.waffil.app.ui.theme.DuoKind
 import android.content.Context
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
@@ -12,10 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,7 +80,7 @@ fun LockScreen(activity: FragmentActivity, onUnlocked: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
     ) {
-        Icon(Icons.Outlined.Lock, contentDescription = null, tint = Green, modifier = Modifier.size(48.dp))
+        DuoIcon(DuoKind.LOCK, contentDescription = null, tint = Green, modifier = Modifier.size(48.dp))
         Text("Waffil is locked", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("Unlock to see your library.", color = Muted, fontSize = 13.sp)
         Button(onClick = { prompt() }) { Text("Unlock") }

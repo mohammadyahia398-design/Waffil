@@ -1,5 +1,7 @@
 package com.waffil.app.ui.history
 
+import com.waffil.app.ui.theme.DuoIcon
+import com.waffil.app.ui.theme.DuoKind
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,12 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -72,7 +69,7 @@ fun HistoryScreen(onOpenChapter: (Long) -> Unit, onBack: () -> Unit, viewModel: 
             TopAppBar(
                 title = { Text("History", color = Ink) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Green) }
+                    IconButton(onClick = onBack) { DuoIcon(DuoKind.BACK, contentDescription = "Back", tint = Green) }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Canvas),
             )
@@ -103,7 +100,7 @@ private fun HistoryItem(row: HistoryRow, onOpen: () -> Unit, onRemove: () -> Uni
             if (row.coverPath != null) {
                 AsyncImage(model = coverModel(row.coverPath), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
-                Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = Green, modifier = Modifier.align(Alignment.Center).size(22.dp))
+                DuoIcon(DuoKind.BOOK, contentDescription = null, tint = Green, modifier = Modifier.align(Alignment.Center).size(22.dp))
             }
         }
         Column(Modifier.weight(1f)) {
@@ -115,6 +112,6 @@ private fun HistoryItem(row: HistoryRow, onOpen: () -> Unit, onRemove: () -> Uni
                 color = Muted, fontSize = 11.sp,
             )
         }
-        IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, contentDescription = "Remove from history", tint = Muted) }
+        IconButton(onClick = onRemove) { DuoIcon(DuoKind.DELETE, contentDescription = "Remove from history", tint = Muted) }
     }
 }

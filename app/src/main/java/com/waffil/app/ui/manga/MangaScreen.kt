@@ -1,17 +1,13 @@
 package com.waffil.app.ui.manga
 
+import com.waffil.app.ui.theme.DuoIcon
+import com.waffil.app.ui.theme.DuoKind
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.DownloadDone
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.waffil.app.data.db.DownloadEntity
@@ -32,24 +28,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -130,13 +114,13 @@ fun MangaScreen(mangaId: Long, onOpenChapter: (Long) -> Unit, onBack: () -> Unit
             TopAppBar(
                 title = { Text(state.manga?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, color = Ink) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Green) }
+                    IconButton(onClick = onBack) { DuoIcon(DuoKind.BACK, contentDescription = "Back", tint = Green) }
                 },
                 actions = {
                     val favorite = state.manga?.favorite == true
                     IconButton(onClick = { viewModel.onAction(MangaAction.ToggleFavorite) }) {
-                        Icon(
-                            if (favorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                        DuoIcon(
+                            if (favorite) DuoKind.STAR else DuoKind.STAR_OUTLINE,
                             contentDescription = if (favorite) "Remove favorite" else "Add to favorites",
                             tint = if (favorite) Color(0xFFE0A800) else Green,
                         )
@@ -148,15 +132,15 @@ fun MangaScreen(mangaId: Long, onOpenChapter: (Long) -> Unit, onBack: () -> Unit
                             }
                         } else {
                             IconButton(onClick = { viewModel.onAction(MangaAction.Refresh) }) {
-                                Icon(Icons.Outlined.Refresh, contentDescription = "Refresh chapters", tint = Green)
+                                DuoIcon(DuoKind.REFRESH, contentDescription = "Refresh chapters", tint = Green)
                             }
                         }
                     }
                     IconButton(onClick = { viewModel.onAction(MangaAction.ToggleSort) }) {
-                        Icon(Icons.Outlined.SwapVert, contentDescription = "Reverse chapter order", tint = Green)
+                        DuoIcon(DuoKind.SWAP, contentDescription = "Reverse chapter order", tint = Green)
                     }
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = Green) }
+                        IconButton(onClick = { menu = true }) { DuoIcon(DuoKind.MORE, contentDescription = "More", tint = Green) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text("Mark all as read") }, onClick = { menu = false; viewModel.onAction(MangaAction.MarkAll(true)) })
                             DropdownMenuItem(text = { Text("Mark all as unread") }, onClick = { menu = false; viewModel.onAction(MangaAction.MarkAll(false)) })
@@ -204,7 +188,7 @@ private fun Header(manga: MangaEntity, state: MangaState, onContinue: () -> Unit
             if (manga.coverPath != null) {
                 AsyncImage(model = coverModel(manga.coverPath), contentDescription = manga.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
-                Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = Green, modifier = Modifier.align(Alignment.Center).size(32.dp))
+                DuoIcon(DuoKind.BOOK, contentDescription = null, tint = Green, modifier = Modifier.align(Alignment.Center).size(32.dp))
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -219,7 +203,7 @@ private fun Header(manga: MangaEntity, state: MangaState, onContinue: () -> Unit
             if (next != null) {
                 val started = state.chapters.any { it.lastReadAt != null }
                 Button(onClick = onContinue, shape = RoundedCornerShape(14.dp)) {
-                    Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    DuoIcon(DuoKind.PLAY, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text(if (started) "Continue" else "Start reading", modifier = Modifier.padding(start = 6.dp))
                 }
                 Text(next.name, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -258,8 +242,8 @@ private fun ChapterRow(
             }
             if (online) DownloadButton(download, chapter, onDownload, onAction)
             IconButton(onClick = { onAction(MangaAction.ToggleBookmark(chapter)) }) {
-                Icon(
-                    if (chapter.bookmark) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                DuoIcon(
+                    if (chapter.bookmark) DuoKind.BOOKMARK else DuoKind.BOOKMARK_OUTLINE,
                     contentDescription = if (chapter.bookmark) "Remove bookmark" else "Bookmark",
                     tint = if (chapter.bookmark) Green else Muted,
                 )
@@ -294,10 +278,10 @@ private fun DownloadButton(
 ) {
     when (download?.state) {
         null -> IconButton(onClick = { onDownload(DownloadScope.Only(chapter)) }) {
-            Icon(Icons.Outlined.Download, contentDescription = "Download", tint = Muted)
+            DuoIcon(DuoKind.DOWNLOAD, contentDescription = "Download", tint = Muted)
         }
         DownloadStatus.QUEUED -> IconButton(onClick = { onAction(MangaAction.CancelDownload(chapter.id)) }) {
-            Icon(Icons.Outlined.Schedule, contentDescription = "Queued. Tap to cancel", tint = Muted)
+            DuoIcon(DuoKind.QUEUED, contentDescription = "Queued. Tap to cancel", tint = Muted)
         }
         DownloadStatus.DOWNLOADING -> IconButton(onClick = { onAction(MangaAction.CancelDownload(chapter.id)) }) {
             Box(contentAlignment = Alignment.Center) {
@@ -306,17 +290,17 @@ private fun DownloadButton(
                 } else {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Green, strokeWidth = 2.dp)
                 }
-                Icon(Icons.Outlined.Close, contentDescription = "Downloading. Tap to cancel", tint = Green, modifier = Modifier.size(12.dp))
+                DuoIcon(DuoKind.CLOSE, contentDescription = "Downloading. Tap to cancel", tint = Green, modifier = Modifier.size(12.dp))
             }
         }
         DownloadStatus.PAUSED -> IconButton(onClick = { onAction(MangaAction.RetryDownload(chapter.id)) }) {
-            Icon(Icons.Outlined.Pause, contentDescription = "Paused. Tap to resume", tint = Muted)
+            DuoIcon(DuoKind.PAUSE, contentDescription = "Paused. Tap to resume", tint = Muted)
         }
         DownloadStatus.FAILED -> IconButton(onClick = { onAction(MangaAction.RetryDownload(chapter.id)) }) {
-            Icon(Icons.Outlined.ErrorOutline, contentDescription = "Download failed. Tap to retry", tint = Color(0xFFB3261E))
+            DuoIcon(DuoKind.ERROR, contentDescription = "Download failed. Tap to retry", tint = Color(0xFFB3261E))
         }
         DownloadStatus.DONE -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.DownloadDone, contentDescription = "Downloaded", tint = Green)
+            DuoIcon(DuoKind.DOWNLOAD_DONE, contentDescription = "Downloaded", tint = Green)
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.waffil.app.ui.reader
 
+import com.waffil.app.ui.theme.DuoIcon
+import com.waffil.app.ui.theme.DuoKind
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,16 +20,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.SkipNext
-import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -171,7 +167,7 @@ private fun ReaderContent(state: ReaderState, onAction: (ReaderAction) -> Unit, 
             Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.7f)).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { onAction(ReaderAction.PreviousChapter) }, enabled = state.previousId != null) {
-                        Icon(Icons.Outlined.SkipPrevious, contentDescription = "Previous chapter", tint = if (state.previousId != null) Color.White else Color.Gray)
+                        DuoIcon(DuoKind.SKIP_PREVIOUS, contentDescription = "Previous chapter", tint = if (state.previousId != null) Color.White else Color.Gray)
                     }
                     Text(
                         "${minOf(state.currentPage, state.pageCount - 1) + 1} / ${state.pageCount}",
@@ -180,7 +176,7 @@ private fun ReaderContent(state: ReaderState, onAction: (ReaderAction) -> Unit, 
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                     IconButton(onClick = { onAction(ReaderAction.NextChapter) }, enabled = state.nextId != null) {
-                        Icon(Icons.Outlined.SkipNext, contentDescription = "Next chapter", tint = if (state.nextId != null) Color.White else Color.Gray)
+                        DuoIcon(DuoKind.SKIP_NEXT, contentDescription = "Next chapter", tint = if (state.nextId != null) Color.White else Color.Gray)
                     }
                 }
                 if (state.pageCount > 1) {
@@ -209,13 +205,13 @@ private fun TopChrome(state: ReaderState, onBack: () -> Unit, onMode: (ReaderMod
         Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.7f)).statusBarsPadding().padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Color.White) }
+        IconButton(onClick = onBack) { DuoIcon(DuoKind.BACK, contentDescription = "Back", tint = Color.White) }
         Column(Modifier.weight(1f)) {
             Text(state.manga?.title.orEmpty(), color = Color.White, maxLines = 1, fontSize = 15.sp)
             Text(state.chapter?.name.orEmpty(), color = Color.White.copy(alpha = 0.7f), maxLines = 1, fontSize = 12.sp)
         }
         Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Reading mode", tint = Color.White) }
+            IconButton(onClick = { menu = true }) { DuoIcon(DuoKind.MORE, contentDescription = "Reading mode", tint = Color.White) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 listOf(
                     ReaderMode.PAGED_RTL to "Right to left",

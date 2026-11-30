@@ -1,5 +1,7 @@
 package com.waffil.app.ui.downloads
 
+import com.waffil.app.ui.theme.DuoIcon
+import com.waffil.app.ui.theme.DuoKind
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,19 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
@@ -88,20 +82,20 @@ fun DownloadsScreen(onBack: () -> Unit, viewModel: DownloadsViewModel = koinView
             TopAppBar(
                 title = { Text("Downloads", fontWeight = FontWeight.Bold, color = Ink) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Green) }
+                    IconButton(onClick = onBack) { DuoIcon(DuoKind.BACK, contentDescription = "Back", tint = Green) }
                 },
                 actions = {
                     if (state.hasActive) {
                         IconButton(onClick = { viewModel.onAction(DownloadsAction.PauseAll) }) {
-                            Icon(Icons.Outlined.Pause, contentDescription = "Pause all", tint = Green)
+                            DuoIcon(DuoKind.PAUSE, contentDescription = "Pause all", tint = Green)
                         }
                     } else if (state.hasPaused) {
                         IconButton(onClick = { viewModel.onAction(DownloadsAction.ResumeAll) }) {
-                            Icon(Icons.Outlined.PlayArrow, contentDescription = "Resume all", tint = Green)
+                            DuoIcon(DuoKind.PLAY, contentDescription = "Resume all", tint = Green)
                         }
                     }
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = Green) }
+                        IconButton(onClick = { menu = true }) { DuoIcon(DuoKind.MORE, contentDescription = "More", tint = Green) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             if (state.hasFailed) {
                                 DropdownMenuItem(text = { Text("Retry failed") }, onClick = { menu = false; viewModel.onAction(DownloadsAction.RetryFailed) })
@@ -163,11 +157,11 @@ private fun QueueRow(row: DownloadRow, onAction: (DownloadsAction) -> Unit) {
         }
         if (download.state == DownloadStatus.FAILED || download.state == DownloadStatus.PAUSED) {
             IconButton(onClick = { onAction(DownloadsAction.Retry(download.chapterId)) }) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Retry", tint = Green)
+                DuoIcon(DuoKind.REFRESH, contentDescription = "Retry", tint = Green)
             }
         }
         IconButton(onClick = { onAction(DownloadsAction.Cancel(download.chapterId)) }) {
-            Icon(Icons.Outlined.Close, contentDescription = "Remove from queue", tint = Muted)
+            DuoIcon(DuoKind.CLOSE, contentDescription = "Remove from queue", tint = Muted)
         }
     }
 }
