@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -28,6 +29,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.ViewList
+import androidx.compose.material.icons.outlined.ViewModule
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.MenuBook
@@ -76,7 +80,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.waffil.app.data.db.ComicType
+import com.waffil.app.data.db.MangaEntity
 import com.waffil.app.data.db.MangaWithStats
+import com.waffil.app.data.settings.LibraryDisplay
 import com.waffil.app.ui.theme.Brand
 import com.waffil.app.ui.theme.Canvas
 import com.waffil.app.ui.theme.Green
@@ -152,7 +158,18 @@ fun LibraryScreen(
                                 Icon(Icons.Outlined.Refresh, contentDescription = "Refresh library", tint = Green)
                             }
                         }
-                        IconButton(onClick = onOpenSettings) {
+                        IconButton(onClick = { viewModel.onAction(LibraryAction.SetDisplay(state.display.next())) }) {
+                        Icon(
+                            when (state.display) {
+                                LibraryDisplay.GRID -> Icons.Outlined.GridView
+                                LibraryDisplay.COMPACT -> Icons.Outlined.ViewModule
+                                LibraryDisplay.LIST -> Icons.Outlined.ViewList
+                            },
+                            contentDescription = "Display: ${state.display.label}",
+                            tint = Green,
+                        )
+                    }
+                    IconButton(onClick = onOpenSettings) {
                             Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Green)
                         }
                         Box {
@@ -176,10 +193,14 @@ fun LibraryScreen(
         },
     ) { padding ->
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(112.dp),
+            columns = when (state.display) {
+                LibraryDisplay.GRID -> GridCells.Adaptive(112.dp)
+                LibraryDisplay.COMPACT -> GridCells.Adaptive(80.dp)
+                LibraryDisplay.LIST -> GridCells.Fixed(1)
+            },
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (state.display == LibraryDisplay.COMPACT) 8.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (state.display == LibraryDisplay.GRID) 14.dp else 8.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Hero(
@@ -214,7 +235,11 @@ fun LibraryScreen(
                 }
             }
             items(state.visibleItems, key = { it.manga.id }) { item ->
-                MangaTile(item, onOpen = { onOpenManga(item.manga.id) }, onAction = viewModel::onAction)
+                val open = { onOpenManga(item.manga.id) }
+                when (state.display) {
+                    LibraryDisplay.LIST -> MangaRow(item, onOpen = open, onAction = viewModel::onAction)
+                    else -> MangaTile(item, compact = state.display == LibraryDisplay.COMPACT, onOpen = open, onAction = viewModel::onAction)
+                }
             }
             item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(24.dp)) }
         }
@@ -316,56 +341,109 @@ private fun Hero(count: Int, onAddFiles: () -> Unit, onAddFolder: () -> Unit) {
     }
 }
 
+/** Long press or the ⋮ button opens [menu]. */
 @OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.tileClicks(onOpen: () -> Unit, onMenu: () -> Unit) =
+    combinedClickable(onClick = onOpen, onLongClick = onMenu)
+
 @Composable
-private fun MangaTile(item: MangaWithStats, onOpen: () -> Unit, onAction: (LibraryAction) -> Unit) {
+private fun Cover(manga: MangaEntity, modifier: Modifier, iconSize: Int = 32) {
+    Box(modifier.clip(RoundedCornerShape(if (iconSize < 28) 8.dp else 14.dp)).background(Mint)) {
+        if (manga.coverPath != null) {
+            AsyncImage(
+                model = File(manga.coverPath),
+                contentDescription = manga.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = Green, modifier = Modifier.align(Alignment.Center).size(iconSize.dp))
+        }
+    }
+}
+
+@Composable
+private fun Badges(item: MangaWithStats, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (item.unreadCount > 0) {
+            Surface(color = Brand, shape = RoundedCornerShape(6.dp)) {
+                Text("${item.unreadCount}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+            }
+        }
+        if (item.manga.favorite) {
+            Icon(Icons.Filled.Star, contentDescription = "Favorite", tint = Color(0xFFFFC94D), modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+private fun chapterLabel(count: Int) = "$count ${if (count == 1) "chapter" else "chapters"}"
+
+/** Grid cell; [compact] uses smaller covers with a one-line title. */
+@Composable
+private fun MangaTile(item: MangaWithStats, compact: Boolean, onOpen: () -> Unit, onAction: (LibraryAction) -> Unit) {
     val manga = item.manga
     var menu by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().tileClicks(onOpen) { menu = true }) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.7f)) {
+            Cover(manga, Modifier.fillMaxSize(), iconSize = if (compact) 24 else 32)
+            Badges(item, Modifier.align(Alignment.TopStart).padding(if (compact) 4.dp else 6.dp))
+            if (!compact) {
+                Box(Modifier.align(Alignment.TopEnd)) {
+                    IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = Color.White)
+                    }
+                }
+            }
+            MangaMenu(item, expanded = menu, onDismiss = { menu = false }, onAction = onAction)
+        }
+        Text(
+            manga.title, color = Ink, fontSize = if (compact) 11.sp else 12.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (compact) 4.dp else 6.dp),
+        )
+        if (!compact) Text(chapterLabel(item.chapterCount), color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun MangaRow(item: MangaWithStats, onOpen: () -> Unit, onAction: (LibraryAction) -> Unit) {
+    val manga = item.manga
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().tileClicks(onOpen) { menu = true }.padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Cover(manga, Modifier.width(52.dp).height(74.dp), iconSize = 22)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(manga.title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(chapterLabel(item.chapterCount), color = Muted, fontSize = 12.sp)
+                Badges(item)
+            }
+            manga.category?.let { Text(it, color = Green, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        }
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = Muted) }
+            MangaMenu(item, expanded = menu, onDismiss = { menu = false }, onAction = onAction)
+        }
+    }
+}
+
+/** Favorite, type, category and remove actions shared by every display mode. */
+@Composable
+private fun MangaMenu(item: MangaWithStats, expanded: Boolean, onDismiss: () -> Unit, onAction: (LibraryAction) -> Unit) {
+    val manga = item.manga
     var categoryDialog by remember { mutableStateOf(false) }
     var typeDialog by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { menu = true })) {
-        Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(RoundedCornerShape(14.dp)).background(Mint)) {
-            if (manga.coverPath != null) {
-                AsyncImage(
-                    model = File(manga.coverPath),
-                    contentDescription = manga.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = Green, modifier = Modifier.align(Alignment.Center).size(32.dp))
-            }
-            Row(Modifier.align(Alignment.TopStart).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (item.unreadCount > 0) {
-                    Surface(color = Brand, shape = RoundedCornerShape(6.dp)) {
-                        Text("${item.unreadCount}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                    }
-                }
-                if (manga.favorite) {
-                    Icon(Icons.Filled.Star, contentDescription = "Favorite", tint = Color(0xFFFFC94D), modifier = Modifier.size(18.dp))
-                }
-            }
-            Box(Modifier.align(Alignment.TopEnd)) {
-                IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = Color.White)
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(if (manga.favorite) "Remove favorite" else "Add to favorites") },
-                        onClick = { menu = false; onAction(LibraryAction.ToggleFavorite(item)) },
-                    )
-                    DropdownMenuItem(text = { Text("Set type") }, onClick = { menu = false; typeDialog = true })
-                    DropdownMenuItem(text = { Text("Set category") }, onClick = { menu = false; categoryDialog = true })
-                    DropdownMenuItem(text = { Text("Remove from Waffil") }, onClick = { menu = false; onAction(LibraryAction.Remove(manga.id)) })
-                }
-            }
-        }
-        Text(manga.title, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-        Text(
-            "${item.chapterCount} ${if (item.chapterCount == 1) "chapter" else "chapters"}",
-            color = Muted, fontSize = 11.sp,
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = { Text(if (manga.favorite) "Remove favorite" else "Add to favorites") },
+            onClick = { onDismiss(); onAction(LibraryAction.ToggleFavorite(item)) },
         )
+        DropdownMenuItem(text = { Text("Set type") }, onClick = { onDismiss(); typeDialog = true })
+        DropdownMenuItem(text = { Text("Set category") }, onClick = { onDismiss(); categoryDialog = true })
+        DropdownMenuItem(text = { Text("Remove from Waffil") }, onClick = { onDismiss(); onAction(LibraryAction.Remove(manga.id)) })
     }
 
     if (typeDialog) {

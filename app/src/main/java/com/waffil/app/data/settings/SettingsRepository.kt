@@ -16,10 +16,18 @@ import java.io.IOException
 
 enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark"), AMOLED("AMOLED") }
 
+enum class LibraryDisplay(val label: String) {
+    GRID("Grid"), COMPACT("Compact grid"), LIST("List");
+
+    fun next(): LibraryDisplay = entries[(ordinal + 1) % entries.size]
+}
+
 data class Settings(
     val defaultReaderMode: ReaderMode = ReaderMode.PAGED_RTL,
     val keepScreenOn: Boolean = true,
     val theme: ThemeMode = ThemeMode.SYSTEM,
+    val libraryDisplay: LibraryDisplay = LibraryDisplay.GRID,
+    val appLock: Boolean = false,
 )
 
 private val Context.settingsStore by preferencesDataStore(name = "waffil_settings")
@@ -28,6 +36,8 @@ class SettingsRepository(private val context: Context) {
     private val modeKey = stringPreferencesKey("default_reader_mode")
     private val keepOnKey = booleanPreferencesKey("keep_screen_on")
     private val themeKey = stringPreferencesKey("theme")
+    private val displayKey = stringPreferencesKey("library_display")
+    private val lockKey = booleanPreferencesKey("app_lock")
 
     val settings: Flow<Settings> = context.settingsStore.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
@@ -47,9 +57,19 @@ class SettingsRepository(private val context: Context) {
         context.settingsStore.edit { it[themeKey] = theme.name }
     }
 
+    suspend fun setLibraryDisplay(display: LibraryDisplay) {
+        context.settingsStore.edit { it[displayKey] = display.name }
+    }
+
+    suspend fun setAppLock(enabled: Boolean) {
+        context.settingsStore.edit { it[lockKey] = enabled }
+    }
+
     private fun Preferences.toSettings() = Settings(
         defaultReaderMode = ReaderMode.entries.firstOrNull { it.name == this[modeKey] } ?: ReaderMode.PAGED_RTL,
         keepScreenOn = this[keepOnKey] ?: true,
         theme = ThemeMode.entries.firstOrNull { it.name == this[themeKey] } ?: ThemeMode.SYSTEM,
+        libraryDisplay = LibraryDisplay.entries.firstOrNull { it.name == this[displayKey] } ?: LibraryDisplay.GRID,
+        appLock = this[lockKey] ?: false,
     )
 }

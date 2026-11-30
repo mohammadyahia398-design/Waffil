@@ -30,14 +30,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.waffil.app.data.db.ReaderMode
 import com.waffil.app.data.settings.ThemeMode
+import com.waffil.app.ui.lock.AppLock
+import kotlinx.coroutines.launch
 import com.waffil.app.ui.theme.Canvas
 import com.waffil.app.ui.theme.Green
 import com.waffil.app.ui.theme.Ink
@@ -49,6 +54,21 @@ import org.koin.androidx.compose.koinViewModel
 fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val activity = LocalContext.current as? FragmentActivity
+    // Turning the lock on or off both need a successful unlock first.
+    fun toggleAppLock(enabled: Boolean) {
+        when {
+            activity == null -> Unit
+            enabled && !AppLock.isAvailable(activity) ->
+                scope.launch { snackbar.showSnackbar("Set a screen lock or fingerprint on your device first.") }
+            else -> AppLock.authenticate(
+                activity,
+                subtitle = if (enabled) "Confirm to turn on App lock" else "Confirm to turn off App lock",
+                onSuccess = { viewModel.onAction(SettingsAction.SetAppLock(enabled)) },
+            )
+        }
+    }
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri?.let { viewModel.onAction(SettingsAction.ExportBackup(it)) }
@@ -114,6 +134,15 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Keep screen on while reading", color = Ink, fontSize = 14.sp)
                 Switch(checked = state.settings.keepScreenOn, onCheckedChange = { viewModel.onAction(SettingsAction.SetKeepScreenOn(it)) })
+            }
+
+            SectionTitle("Privacy")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text("App lock", color = Ink, fontSize = 14.sp)
+                    Text("Ask for fingerprint or screen lock when opening Waffil, and after 1 minute away.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                }
+                Switch(checked = state.settings.appLock, onCheckedChange = { toggleAppLock(it) })
             }
 
             SectionTitle("Backup")

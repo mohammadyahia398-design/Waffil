@@ -8,6 +8,8 @@ import com.waffil.app.data.db.ComicType
 import com.waffil.app.data.db.MangaWithStats
 import com.waffil.app.data.repository.LibraryRepository
 import com.waffil.app.data.repository.ScanSummary
+import com.waffil.app.data.settings.LibraryDisplay
+import com.waffil.app.data.settings.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +26,7 @@ data class LibraryState(
     val category: CategoryFilter = CategoryFilter.All,
     val sort: SortOrder = SortOrder.RECENT,
     val tab: ComicType = ComicType.MANGA,
+    val display: LibraryDisplay = LibraryDisplay.GRID,
     val message: String? = null,
 ) {
     private val tabItems: List<MangaWithStats> get() = items.filter { ComicType.of(it.manga.type) == tab }
@@ -36,6 +39,7 @@ sealed interface LibraryAction {
     data class AddFiles(val uris: List<Uri>, val type: ComicType) : LibraryAction
     data class AddFolder(val treeUri: Uri, val type: ComicType) : LibraryAction
     data class SetTab(val tab: ComicType) : LibraryAction
+    data class SetDisplay(val display: LibraryDisplay) : LibraryAction
     data class SetType(val mangaId: Long, val type: ComicType) : LibraryAction
     data object Refresh : LibraryAction
     data class Remove(val mangaId: Long) : LibraryAction
@@ -49,6 +53,7 @@ sealed interface LibraryAction {
 
 class LibraryViewModel(
     private val repository: LibraryRepository,
+    private val settingsRepository: SettingsRepository,
     dispatcherProvider: DispatcherProvider,
 ) : ViewModel() {
 
@@ -60,6 +65,11 @@ class LibraryViewModel(
     init {
         viewModelScope.launch(ioDispatcher) { repository.migrateLegacyPreferences() }
         observeLibrary()
+        viewModelScope.launch(ioDispatcher) {
+            settingsRepository.settings
+                .catch { Timber.e(it, "LibraryViewModel: settings failed") }
+                .collect { s -> _state.update { it.copy(display = s.libraryDisplay) } }
+        }
     }
 
     private fun observeLibrary() {
@@ -85,6 +95,10 @@ class LibraryViewModel(
             }
             is LibraryAction.SetTab -> _state.update { it.copy(tab = action.tab, category = CategoryFilter.All) }
             is LibraryAction.SetType -> launchIo { repository.setType(action.mangaId, action.type) }
+            is LibraryAction.SetDisplay -> {
+                _state.update { it.copy(display = action.display) }
+                launchIo { settingsRepository.setLibraryDisplay(action.display) }
+            }
             LibraryAction.Refresh -> scan { repository.refresh() }
             is LibraryAction.Remove -> launchIo { repository.remove(action.mangaId) }
             is LibraryAction.ToggleFavorite -> launchIo { repository.setFavorite(action.item.manga.id, !action.item.manga.favorite) }

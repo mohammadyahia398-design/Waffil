@@ -28,6 +28,7 @@ sealed interface SettingsAction {
     data class SetDefaultMode(val mode: ReaderMode) : SettingsAction
     data class SetKeepScreenOn(val enabled: Boolean) : SettingsAction
     data class SetTheme(val theme: ThemeMode) : SettingsAction
+    data class SetAppLock(val enabled: Boolean) : SettingsAction
     data class ExportBackup(val target: Uri) : SettingsAction
     data class RestoreBackup(val source: Uri) : SettingsAction
     data object ClearCache : SettingsAction
@@ -62,6 +63,7 @@ class SettingsViewModel(
             is SettingsAction.SetDefaultMode -> launchIo { settingsRepository.setDefaultReaderMode(action.mode) }
             is SettingsAction.SetKeepScreenOn -> launchIo { settingsRepository.setKeepScreenOn(action.enabled) }
             is SettingsAction.SetTheme -> launchIo { settingsRepository.setTheme(action.theme) }
+            is SettingsAction.SetAppLock -> launchIo { settingsRepository.setAppLock(action.enabled) }
             is SettingsAction.ExportBackup -> runBusy("Backup failed") {
                 backupRepository.export(action.target).onSuccess { n -> report("Backed up $n titles") }
             }
