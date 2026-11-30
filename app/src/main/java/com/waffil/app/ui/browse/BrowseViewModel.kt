@@ -1,0 +1,170 @@
+package com.waffil.app.ui.browse
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.waffil.app.core.DispatcherProvider
+import com.waffil.app.data.remote.OnlineRepository
+import com.waffil.app.data.remote.RemoteManga
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import timber.log.Timber
+
+data class SourceItem(val id: String, val name: String)
+
+/** The title opened in the preview sheet. */
+data class Preview(
+    val manga: RemoteManga,
+    val libraryId: Long? = null,
+    val isLoadingDetails: Boolean = true,
+    val isAdding: Boolean = false,
+)
+
+data class BrowseState(
+    val sources: List<SourceItem> = emptyList(),
+    val sourceId: String = "",
+    val query: String = "",
+    val items: List<RemoteManga> = emptyList(),
+    val page: Int = 0,
+    val hasNextPage: Boolean = false,
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val preview: Preview? = null,
+    val message: String? = null,
+)
+
+sealed interface BrowseAction {
+    data class SelectSource(val id: String) : BrowseAction
+    data class QueryChanged(val query: String) : BrowseAction
+    data object Search : BrowseAction
+    data object LoadMore : BrowseAction
+    data object Retry : BrowseAction
+    data class OpenPreview(val manga: RemoteManga) : BrowseAction
+    data object ClosePreview : BrowseAction
+    data object AddToLibrary : BrowseAction
+    data object OpenInLibrary : BrowseAction
+    data object DismissMessage : BrowseAction
+}
+
+sealed interface BrowseEvent {
+    data class OpenManga(val mangaId: Long) : BrowseEvent
+}
+
+class BrowseViewModel(
+    private val repository: OnlineRepository,
+    dispatcherProvider: DispatcherProvider,
+) : ViewModel() {
+
+    private val ioDispatcher = dispatcherProvider.io()
+    private var loadJob: Job? = null
+
+    private val _state = MutableStateFlow(
+        BrowseState(
+            sources = repository.sources.map { SourceItem(it.id, it.name) },
+            sourceId = repository.sources.firstOrNull()?.id.orEmpty(),
+        )
+    )
+    val state: StateFlow<BrowseState> = _state.asStateFlow()
+
+    private val _events = MutableSharedFlow<BrowseEvent>(extraBufferCapacity = 1)
+    val events: SharedFlow<BrowseEvent> = _events.asSharedFlow()
+
+    init {
+        load(reset = true)
+    }
+
+    fun onAction(action: BrowseAction) {
+        when (action) {
+            is BrowseAction.SelectSource -> {
+                if (action.id == _state.value.sourceId) return
+                _state.update { it.copy(sourceId = action.id) }
+                load(reset = true)
+            }
+            is BrowseAction.QueryChanged -> _state.update { it.copy(query = action.query) }
+            BrowseAction.Search -> load(reset = true)
+            BrowseAction.LoadMore -> {
+                val s = _state.value
+                if (!s.isLoading && s.hasNextPage && s.error == null) load(reset = false)
+            }
+            BrowseAction.Retry -> load(reset = _state.value.items.isEmpty())
+            is BrowseAction.OpenPreview -> openPreview(action.manga)
+            BrowseAction.ClosePreview -> _state.update { it.copy(preview = null) }
+            BrowseAction.AddToLibrary -> addToLibrary()
+            BrowseAction.OpenInLibrary -> _state.value.preview?.libraryId?.let { id ->
+                _state.update { it.copy(preview = null) }
+                _events.tryEmit(BrowseEvent.OpenManga(id))
+            }
+            BrowseAction.DismissMessage -> _state.update { it.copy(message = null) }
+        }
+    }
+
+    private fun load(reset: Boolean) {
+        loadJob?.cancel()
+        val s = _state.value
+        val page = if (reset) 1 else s.page + 1
+        _state.update {
+            it.copy(isLoading = true, error = null, items = if (reset) emptyList() else it.items, page = if (reset) 0 else it.page)
+        }
+        loadJob = viewModelScope.launch(ioDispatcher) {
+            repository.browse(s.sourceId, s.query, page)
+                .onSuccess { result ->
+                    _state.update { cur ->
+                        val known = cur.items.map { it.url }.toHashSet()
+                        cur.copy(
+                            isLoading = false,
+                            items = cur.items + result.items.filter { it.url !in known },
+                            page = page,
+                            hasNextPage = result.hasNextPage,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    Timber.w(error, "BrowseViewModel: load failed")
+                    _state.update { it.copy(isLoading = false, error = "Could not load titles. Check your connection.") }
+                }
+        }
+    }
+
+    private fun openPreview(manga: RemoteManga) {
+        val sourceId = _state.value.sourceId
+        _state.update { it.copy(preview = Preview(manga)) }
+        viewModelScope.launch(ioDispatcher) {
+            val libraryId = repository.libraryId(sourceId, manga)
+            val detailed = repository.details(sourceId, manga).getOrNull()
+            _state.update { s ->
+                val p = s.preview
+                if (p == null || p.manga.url != manga.url) s
+                else s.copy(preview = p.copy(manga = detailed ?: p.manga, libraryId = libraryId, isLoadingDetails = false))
+            }
+        }
+    }
+
+    private fun addToLibrary() {
+        val preview = _state.value.preview ?: return
+        if (preview.isAdding) return
+        val sourceId = _state.value.sourceId
+        _state.update { it.copy(preview = preview.copy(isAdding = true)) }
+        viewModelScope.launch(ioDispatcher) {
+            repository.addToLibrary(sourceId, preview.manga)
+                .onSuccess { id ->
+                    _state.update { it.copy(preview = null, message = "Added to library") }
+                    _events.tryEmit(BrowseEvent.OpenManga(id))
+                }
+                .onFailure { error ->
+                    Timber.w(error, "BrowseViewModel: add failed")
+                    _state.update { s ->
+                        s.copy(
+                            preview = s.preview?.copy(isAdding = false),
+                            message = "Could not add this title. Check your connection.",
+                        )
+                    }
+                }
+        }
+    }
+}

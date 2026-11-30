@@ -16,6 +16,7 @@ import com.waffil.app.data.db.MangaEntity
 import com.waffil.app.data.db.MangaWithStats
 import com.waffil.app.data.db.ReaderMode
 import com.waffil.app.data.db.WaffilDatabase
+import com.waffil.app.data.remote.OnlineRepository
 import com.waffil.app.data.settings.SettingsRepository
 import com.waffil.app.data.source.ChapterNames
 import com.waffil.app.data.source.LocalScanner
@@ -51,6 +52,7 @@ class LibraryRepository(
     private val sources: PageSourceFactory,
     private val scanner: LocalScanner,
     private val settings: SettingsRepository,
+    private val online: OnlineRepository,
     dispatchers: DispatcherProvider,
 ) {
     private val io = dispatchers.io()
@@ -105,7 +107,8 @@ class LibraryRepository(
                     .onSuccess { total += ScanSummary(0, syncChapters(manga, it), 0) }
                     .onFailure { failed++; Timber.w(it, "LibraryRepository: cannot scan ${manga.title}") }
             }
-            total.copy(failedFolders = failed)
+            val (onlineChapters, onlineFailed) = online.refreshAll()
+            total.copy(newChapters = total.newChapters + onlineChapters, failedFolders = failed + onlineFailed)
         }
     }
 
@@ -175,7 +178,7 @@ class LibraryRepository(
             OpenedChapter(
                 manga = manga,
                 chapter = chapter,
-                source = sources.open(chapter).getOrThrow(),
+                source = if (online.isOnline(manga)) online.openPages(manga, chapter) else sources.open(chapter).getOrThrow(),
                 previousId = siblings.getOrNull(index - 1)?.id,
                 nextId = next?.id,
                 nextName = next?.name,

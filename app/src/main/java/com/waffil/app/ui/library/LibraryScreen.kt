@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material.icons.outlined.ViewModule
@@ -79,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.waffil.app.ui.coverModel
 import com.waffil.app.data.db.ComicType
 import com.waffil.app.data.db.MangaEntity
 import com.waffil.app.data.db.MangaWithStats
@@ -96,6 +98,7 @@ import java.io.File
 @Composable
 fun LibraryScreen(
     onOpenManga: (Long) -> Unit,
+    onOpenBrowse: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
     viewModel: LibraryViewModel = koinViewModel(),
@@ -146,6 +149,9 @@ fun LibraryScreen(
                         }
                     },
                     actions = {
+                        IconButton(onClick = onOpenBrowse) {
+                            Icon(Icons.Outlined.Explore, contentDescription = "Browse", tint = Green)
+                        }
                         IconButton(onClick = onOpenHistory) {
                             Icon(Icons.Outlined.History, contentDescription = "History", tint = Green)
                         }
@@ -351,7 +357,7 @@ private fun Cover(manga: MangaEntity, modifier: Modifier, iconSize: Int = 32) {
     Box(modifier.clip(RoundedCornerShape(if (iconSize < 28) 8.dp else 14.dp)).background(Mint)) {
         if (manga.coverPath != null) {
             AsyncImage(
-                model = File(manga.coverPath),
+                model = coverModel(manga.coverPath),
                 contentDescription = manga.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

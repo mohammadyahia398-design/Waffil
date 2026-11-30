@@ -7,10 +7,12 @@ import com.waffil.app.data.backup.BackupRepository
 import com.waffil.app.data.db.MIGRATION_1_2
 import com.waffil.app.data.db.MIGRATION_2_3
 import com.waffil.app.data.db.WaffilDatabase
+import com.waffil.app.data.remote.OnlineRepository
 import com.waffil.app.data.repository.LibraryRepository
 import com.waffil.app.data.settings.SettingsRepository
 import com.waffil.app.data.source.LocalScanner
 import com.waffil.app.data.source.PageSourceFactory
+import com.waffil.app.ui.browse.BrowseViewModel
 import com.waffil.app.ui.history.HistoryViewModel
 import com.waffil.app.ui.library.LibraryViewModel
 import com.waffil.app.ui.manga.MangaViewModel
@@ -20,6 +22,10 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
+import okhttp3.Cache
+import okhttp3.OkHttpClient
+import java.io.File
+import java.util.concurrent.TimeUnit
 
 val dispatcherModule = module {
     single<DispatcherProvider> { DefaultDispatcherProvider() }
@@ -33,13 +39,28 @@ val databaseModule = module {
     }
 }
 
+val networkModule = module {
+    single {
+        OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .cache(Cache(File(androidContext().cacheDir, "http"), 50L * 1024 * 1024))
+            .addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().header("User-Agent", "Waffil/0.1 (Android)").build())
+            }
+            .build()
+    }
+    single { OnlineRepository(androidContext(), get(), get(), get(), get()) }
+    viewModelOf(::BrowseViewModel)
+}
+
 val libraryModule = module {
     single { PageSourceFactory(androidContext(), get()) }
     single { LocalScanner(androidContext()) }
-    single { LibraryRepository(androidContext(), get(), get(), get(), get(), get()) }
+    single { LibraryRepository(androidContext(), get(), get(), get(), get(), get(), get()) }
     viewModelOf(::LibraryViewModel)
     viewModelOf(::HistoryViewModel)
-    viewModel { params -> MangaViewModel(params.get(), get(), get()) }
+    viewModel { params -> MangaViewModel(params.get(), get(), get(), get()) }
 }
 
 val readerModule = module {
@@ -52,4 +73,4 @@ val settingsModule = module {
     viewModelOf(::SettingsViewModel)
 }
 
-val appModules = listOf(dispatcherModule, databaseModule, settingsModule, libraryModule, readerModule)
+val appModules = listOf(dispatcherModule, databaseModule, settingsModule, networkModule, libraryModule, readerModule)

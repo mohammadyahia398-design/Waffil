@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.waffil.app.ui.coverModel
 import com.waffil.app.data.db.HistoryRow
 import com.waffil.app.ui.theme.Canvas
 import com.waffil.app.ui.theme.Green
@@ -100,7 +101,7 @@ private fun HistoryItem(row: HistoryRow, onOpen: () -> Unit, onRemove: () -> Uni
     ) {
         Box(Modifier.width(48.dp).height(68.dp).clip(RoundedCornerShape(8.dp)).background(Mint)) {
             if (row.coverPath != null) {
-                AsyncImage(model = File(row.coverPath), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                AsyncImage(model = coverModel(row.coverPath), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = Green, modifier = Modifier.align(Alignment.Center).size(22.dp))
             }

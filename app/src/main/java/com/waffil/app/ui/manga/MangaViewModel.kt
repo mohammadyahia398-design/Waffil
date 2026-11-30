@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.waffil.app.core.DispatcherProvider
 import com.waffil.app.data.db.ChapterEntity
 import com.waffil.app.data.db.MangaEntity
+import com.waffil.app.data.remote.OnlineRepository
 import com.waffil.app.data.repository.LibraryRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +23,8 @@ data class MangaState(
     val manga: MangaEntity? = null,
     val chapters: List<ChapterEntity> = emptyList(),
     val isLoading: Boolean = true,
+    val isOnline: Boolean = false,
+    val isRefreshing: Boolean = false,
     val message: String? = null,
 ) {
     val visibleChapters: List<ChapterEntity> get() = displayChapters(chapters, manga?.chapterSortDesc == true)
@@ -38,6 +41,7 @@ sealed interface MangaAction {
     data class MarkAll(val read: Boolean) : MangaAction
     data object ToggleSort : MangaAction
     data object ToggleFavorite : MangaAction
+    data object Refresh : MangaAction
     data object DismissMessage : MangaAction
 }
 
@@ -49,6 +53,7 @@ sealed interface MangaEvent {
 class MangaViewModel(
     private val mangaId: Long,
     private val repository: LibraryRepository,
+    private val online: OnlineRepository,
     dispatcherProvider: DispatcherProvider,
 ) : ViewModel() {
 
@@ -59,6 +64,7 @@ class MangaViewModel(
 
     private val _events = MutableSharedFlow<MangaEvent>(extraBufferCapacity = 1)
     val events: SharedFlow<MangaEvent> = _events.asSharedFlow()
+    private var refreshedOnOpen = false
 
     init {
         viewModelScope.launch(ioDispatcher) {
@@ -69,7 +75,13 @@ class MangaViewModel(
                 }
                 .collect { (manga, chapters) ->
                     if (manga == null) _events.tryEmit(MangaEvent.Gone)
-                    _state.update { it.copy(manga = manga, chapters = chapters, isLoading = false) }
+                    val isOnline = manga != null && online.isOnline(manga)
+                    _state.update { it.copy(manga = manga, chapters = chapters, isLoading = false, isOnline = isOnline) }
+                    // Online titles check for new chapters once each time the page opens.
+                    if (isOnline && !refreshedOnOpen) {
+                        refreshedOnOpen = true
+                        refresh(quiet = true)
+                    }
                 }
         }
     }
@@ -85,7 +97,28 @@ class MangaViewModel(
             is MangaAction.MarkAll -> launchIo { repository.setRead(s.chapters.map { it.id }, action.read) }
             MangaAction.ToggleSort -> s.manga?.let { m -> launchIo { repository.setChapterSortDesc(m.id, !m.chapterSortDesc) } }
             MangaAction.ToggleFavorite -> s.manga?.let { m -> launchIo { repository.setFavorite(m.id, !m.favorite) } }
+            MangaAction.Refresh -> refresh(quiet = false)
             MangaAction.DismissMessage -> _state.update { it.copy(message = null) }
+        }
+    }
+
+    private fun refresh(quiet: Boolean) {
+        if (_state.value.isRefreshing) return
+        _state.update { it.copy(isRefreshing = true) }
+        viewModelScope.launch(ioDispatcher) {
+            online.refresh(mangaId)
+                .onSuccess { added ->
+                    val text = when {
+                        added > 0 -> "$added new chapter${if (added == 1) "" else "s"}"
+                        quiet -> null
+                        else -> "No new chapters"
+                    }
+                    _state.update { it.copy(isRefreshing = false, message = text ?: it.message) }
+                }
+                .onFailure { error ->
+                    Timber.w(error, "MangaViewModel: refresh failed")
+                    _state.update { it.copy(isRefreshing = false, message = "Could not reach the source. Check your connection.") }
+                }
         }
     }
 

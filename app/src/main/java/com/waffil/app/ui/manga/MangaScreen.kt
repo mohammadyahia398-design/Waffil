@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.SwapVert
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.waffil.app.ui.coverModel
 import com.waffil.app.data.db.ChapterEntity
 import com.waffil.app.data.db.MangaEntity
 import com.waffil.app.ui.theme.Canvas
@@ -113,6 +115,17 @@ fun MangaScreen(mangaId: Long, onOpenChapter: (Long) -> Unit, onBack: () -> Unit
                             tint = if (favorite) Color(0xFFE0A800) else Green,
                         )
                     }
+                    if (state.isOnline) {
+                        if (state.isRefreshing) {
+                            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(Modifier.size(20.dp), color = Green, strokeWidth = 2.dp)
+                            }
+                        } else {
+                            IconButton(onClick = { viewModel.onAction(MangaAction.Refresh) }) {
+                                Icon(Icons.Outlined.Refresh, contentDescription = "Refresh chapters", tint = Green)
+                            }
+                        }
+                    }
                     IconButton(onClick = { viewModel.onAction(MangaAction.ToggleSort) }) {
                         Icon(Icons.Outlined.SwapVert, contentDescription = "Reverse chapter order", tint = Green)
                     }
@@ -149,7 +162,7 @@ private fun Header(manga: MangaEntity, state: MangaState, onContinue: () -> Unit
     Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(Modifier.width(104.dp).height(148.dp).clip(RoundedCornerShape(14.dp)).background(Mint)) {
             if (manga.coverPath != null) {
-                AsyncImage(model = File(manga.coverPath), contentDescription = manga.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                AsyncImage(model = coverModel(manga.coverPath), contentDescription = manga.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = Green, modifier = Modifier.align(Alignment.Center).size(32.dp))
             }
