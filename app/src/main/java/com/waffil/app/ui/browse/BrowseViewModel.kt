@@ -3,8 +3,10 @@ package com.waffil.app.ui.browse
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.waffil.app.core.DispatcherProvider
+import com.waffil.app.data.remote.BrowseFilters
 import com.waffil.app.data.remote.OnlineRepository
 import com.waffil.app.data.remote.RemoteManga
+import com.waffil.app.data.remote.SourceTag
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,11 +18,24 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
+/** Pseudo source id that searches every source at once. */
+const val ALL_SOURCES = "all"
+
 data class SourceItem(val id: String, val name: String)
+
+/** One source's answer in a search across all sources. */
+data class SourceResults(
+    val sourceId: String,
+    val sourceName: String,
+    val items: List<RemoteManga> = emptyList(),
+    val isLoading: Boolean = true,
+    val failed: Boolean = false,
+)
 
 /** The title opened in the preview sheet. */
 data class Preview(
     val manga: RemoteManga,
+    val sourceId: String,
     val libraryId: Long? = null,
     val isLoadingDetails: Boolean = true,
     val isAdding: Boolean = false,
@@ -35,6 +50,11 @@ data class BrowseState(
     val hasNextPage: Boolean = false,
     val isLoading: Boolean = false,
     val error: String? = null,
+    val filters: BrowseFilters = BrowseFilters(),
+    val supportsFilters: Boolean = false,
+    val tags: List<SourceTag> = emptyList(),
+    val isLoadingTags: Boolean = false,
+    val globalResults: List<SourceResults> = emptyList(),
     val preview: Preview? = null,
     val message: String? = null,
 )
@@ -45,7 +65,9 @@ sealed interface BrowseAction {
     data object Search : BrowseAction
     data object LoadMore : BrowseAction
     data object Retry : BrowseAction
-    data class OpenPreview(val manga: RemoteManga) : BrowseAction
+    data class SetFilters(val filters: BrowseFilters) : BrowseAction
+    data object LoadTags : BrowseAction
+    data class OpenPreview(val manga: RemoteManga, val sourceId: String) : BrowseAction
     data object ClosePreview : BrowseAction
     data object AddToLibrary : BrowseAction
     data object OpenInLibrary : BrowseAction
@@ -65,10 +87,13 @@ class BrowseViewModel(
     private var loadJob: Job? = null
 
     private val _state = MutableStateFlow(
-        BrowseState(
-            sources = repository.sources.map { SourceItem(it.id, it.name) },
-            sourceId = repository.sources.firstOrNull()?.id.orEmpty(),
-        )
+        repository.sources.firstOrNull().let { first ->
+            BrowseState(
+                sources = repository.sources.map { SourceItem(it.id, it.name) },
+                sourceId = first?.id.orEmpty(),
+                supportsFilters = first?.supportsFilters == true,
+            )
+        }
     )
     val state: StateFlow<BrowseState> = _state.asStateFlow()
 
@@ -81,19 +106,21 @@ class BrowseViewModel(
 
     fun onAction(action: BrowseAction) {
         when (action) {
-            is BrowseAction.SelectSource -> {
-                if (action.id == _state.value.sourceId) return
-                _state.update { it.copy(sourceId = action.id) }
-                load(reset = true)
-            }
+            is BrowseAction.SelectSource -> selectSource(action.id)
             is BrowseAction.QueryChanged -> _state.update { it.copy(query = action.query) }
             BrowseAction.Search -> load(reset = true)
             BrowseAction.LoadMore -> {
                 val s = _state.value
-                if (!s.isLoading && s.hasNextPage && s.error == null) load(reset = false)
+                if (s.sourceId != ALL_SOURCES && !s.isLoading && s.hasNextPage && s.error == null) load(reset = false)
             }
             BrowseAction.Retry -> load(reset = _state.value.items.isEmpty())
-            is BrowseAction.OpenPreview -> openPreview(action.manga)
+            is BrowseAction.SetFilters -> {
+                if (action.filters == _state.value.filters) return
+                _state.update { it.copy(filters = action.filters) }
+                load(reset = true)
+            }
+            BrowseAction.LoadTags -> loadTags()
+            is BrowseAction.OpenPreview -> openPreview(action.manga, action.sourceId)
             BrowseAction.ClosePreview -> _state.update { it.copy(preview = null) }
             BrowseAction.AddToLibrary -> addToLibrary()
             BrowseAction.OpenInLibrary -> _state.value.preview?.libraryId?.let { id ->
@@ -104,15 +131,35 @@ class BrowseViewModel(
         }
     }
 
+    private fun selectSource(id: String) {
+        if (id == _state.value.sourceId) return
+        val supports = id != ALL_SOURCES && repository.supportsFilters(id)
+        _state.update {
+            it.copy(
+                sourceId = id,
+                supportsFilters = supports,
+                // A source that cannot filter would silently ignore these, so do not carry them over.
+                filters = if (supports) it.filters else BrowseFilters(),
+                tags = emptyList(),
+                globalResults = emptyList(),
+            )
+        }
+        load(reset = true)
+    }
+
     private fun load(reset: Boolean) {
         loadJob?.cancel()
         val s = _state.value
+        if (s.sourceId == ALL_SOURCES) {
+            searchAll(s.query)
+            return
+        }
         val page = if (reset) 1 else s.page + 1
         _state.update {
             it.copy(isLoading = true, error = null, items = if (reset) emptyList() else it.items, page = if (reset) 0 else it.page)
         }
         loadJob = viewModelScope.launch(ioDispatcher) {
-            repository.browse(s.sourceId, s.query, page)
+            repository.browse(s.sourceId, s.query, page, s.filters)
                 .onSuccess { result ->
                     _state.update { cur ->
                         val known = cur.items.map { it.url }.toHashSet()
@@ -131,15 +178,68 @@ class BrowseViewModel(
         }
     }
 
-    private fun openPreview(manga: RemoteManga) {
-        val sourceId = _state.value.sourceId
-        _state.update { it.copy(preview = Preview(manga)) }
+    /** Searches every source in parallel; each row fills in as its source answers. */
+    private fun searchAll(query: String) {
+        val sources = repository.sources
+        if (query.isBlank()) {
+            _state.update { it.copy(globalResults = emptyList(), items = emptyList(), isLoading = false, error = null) }
+            return
+        }
+        _state.update {
+            it.copy(
+                items = emptyList(),
+                isLoading = false,
+                error = null,
+                globalResults = sources.map { source -> SourceResults(source.id, source.name) },
+            )
+        }
+        loadJob = viewModelScope.launch(ioDispatcher) {
+            sources.forEach { source ->
+                launch {
+                    val result = repository.browse(source.id, query, 1)
+                    result.exceptionOrNull()?.let { Timber.w(it, "BrowseViewModel: search failed in ${source.id}") }
+                    _state.update { cur ->
+                        cur.copy(
+                            globalResults = cur.globalResults.map { row ->
+                                if (row.sourceId != source.id) {
+                                    row
+                                } else {
+                                    row.copy(
+                                        items = result.getOrNull()?.items.orEmpty(),
+                                        isLoading = false,
+                                        failed = result.isFailure,
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadTags() {
+        val s = _state.value
+        if (!s.supportsFilters || s.tags.isNotEmpty() || s.isLoadingTags) return
+        _state.update { it.copy(isLoadingTags = true) }
+        viewModelScope.launch(ioDispatcher) {
+            repository.tags(s.sourceId)
+                .onSuccess { tags -> _state.update { it.copy(tags = tags, isLoadingTags = false) } }
+                .onFailure { error ->
+                    Timber.w(error, "BrowseViewModel: tags failed")
+                    _state.update { it.copy(isLoadingTags = false, message = "Could not load genres. Check your connection.") }
+                }
+        }
+    }
+
+    private fun openPreview(manga: RemoteManga, sourceId: String) {
+        _state.update { it.copy(preview = Preview(manga, sourceId)) }
         viewModelScope.launch(ioDispatcher) {
             val libraryId = repository.libraryId(sourceId, manga)
             val detailed = repository.details(sourceId, manga).getOrNull()
             _state.update { s ->
                 val p = s.preview
-                if (p == null || p.manga.url != manga.url) s
+                if (p == null || p.manga.url != manga.url || p.sourceId != sourceId) s
                 else s.copy(preview = p.copy(manga = detailed ?: p.manga, libraryId = libraryId, isLoadingDetails = false))
             }
         }
@@ -148,10 +248,9 @@ class BrowseViewModel(
     private fun addToLibrary() {
         val preview = _state.value.preview ?: return
         if (preview.isAdding) return
-        val sourceId = _state.value.sourceId
         _state.update { it.copy(preview = preview.copy(isAdding = true)) }
         viewModelScope.launch(ioDispatcher) {
-            repository.addToLibrary(sourceId, preview.manga)
+            repository.addToLibrary(preview.sourceId, preview.manga)
                 .onSuccess { id ->
                     _state.update { it.copy(preview = null, message = "Added to library") }
                     _events.tryEmit(BrowseEvent.OpenManga(id))

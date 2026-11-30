@@ -31,11 +31,19 @@ class OnlineRepository(
 
     fun source(id: String): OnlineSource? = sources.firstOrNull { it.id == id }
 
-    suspend fun browse(sourceId: String, query: String, page: Int): Result<RemotePage> = withContext(io) {
-        runCatching {
-            val source = requireSource(sourceId)
-            if (query.isBlank()) source.popular(page) else source.search(query, page)
-        }
+    suspend fun browse(
+        sourceId: String,
+        query: String,
+        page: Int,
+        filters: BrowseFilters = BrowseFilters(),
+    ): Result<RemotePage> = withContext(io) {
+        runCatching { requireSource(sourceId).browse(query, page, filters) }
+    }
+
+    fun supportsFilters(sourceId: String): Boolean = source(sourceId)?.supportsFilters == true
+
+    suspend fun tags(sourceId: String): Result<List<SourceTag>> = withContext(io) {
+        runCatching { requireSource(sourceId).tags() }
     }
 
     suspend fun details(sourceId: String, manga: RemoteManga): Result<RemoteManga> = withContext(io) {

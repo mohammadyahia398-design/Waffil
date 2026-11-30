@@ -36,6 +36,19 @@ class MangaDexSource(
         addQueryParameter("order[relevance]", "desc")
     }
 
+    override val supportsFilters: Boolean = true
+
+    override suspend fun browse(query: String, page: Int, filters: BrowseFilters): RemotePage =
+        list(page, filters.safeOnly) {
+            MangaDexQuery.params(query, filters).forEach { (key, value) -> addQueryParameter(key, value) }
+        }
+
+    @Volatile
+    private var cachedTags: List<SourceTag>? = null
+
+    override suspend fun tags(): List<SourceTag> = cachedTags
+        ?: MangaDexParser.tags(get("$API/manga/tag".toHttpUrl()).getJSONArray("data")).also { cachedTags = it }
+
     override suspend fun details(mangaUrl: String): RemoteManga {
         val url = "$API/manga/$mangaUrl".toHttpUrl().newBuilder()
             .addQueryParameter("includes[]", "cover_art")
@@ -69,7 +82,7 @@ class MangaDexSource(
     override suspend fun pageUrls(chapterUrl: String): List<String> =
         MangaDexParser.pages(get("$API/at-home/server/$chapterUrl".toHttpUrl()))
 
-    private suspend fun list(page: Int, query: HttpUrl.Builder.() -> Unit): RemotePage {
+    private suspend fun list(page: Int, safeOnly: Boolean = false, query: HttpUrl.Builder.() -> Unit): RemotePage {
         val offset = (page - 1).coerceAtLeast(0) * PAGE_SIZE
         val url = "$API/manga".toHttpUrl().newBuilder()
             .addQueryParameter("limit", PAGE_SIZE.toString())
@@ -77,7 +90,7 @@ class MangaDexSource(
             .addQueryParameter("includes[]", "cover_art")
             .addQueryParameter("availableTranslatedLanguage[]", lang)
             .addQueryParameter("hasAvailableChapters", "true")
-            .addContentRatings()
+            .addContentRatings(safeOnly)
             .apply(query)
             .build()
         val json = get(url)
@@ -85,9 +98,9 @@ class MangaDexSource(
         return RemotePage(items, hasNextPage = offset + PAGE_SIZE < json.optInt("total"))
     }
 
-    private fun HttpUrl.Builder.addContentRatings() = apply {
+    private fun HttpUrl.Builder.addContentRatings(safeOnly: Boolean = false) = apply {
         addQueryParameter("contentRating[]", "safe")
-        addQueryParameter("contentRating[]", "suggestive")
+        if (!safeOnly) addQueryParameter("contentRating[]", "suggestive")
     }
 
     private suspend fun get(url: HttpUrl): JSONObject = withContext(dispatcher) {
@@ -99,8 +112,51 @@ class MangaDexSource(
     }
 }
 
+/** Turns the filter sheet into MangaDex query parameters. Pure, so it can be unit tested. */
+object MangaDexQuery {
+
+    fun params(query: String, filters: BrowseFilters): List<Pair<String, String>> = buildList {
+        val text = query.trim()
+        if (text.isNotEmpty()) add("title" to text)
+        add(
+            when (filters.sort) {
+                SortOrder.POPULAR -> if (text.isEmpty()) "order[followedCount]" to "desc" else "order[relevance]" to "desc"
+                SortOrder.LATEST -> "order[latestUploadedChapter]" to "desc"
+                SortOrder.NEWEST -> "order[createdAt]" to "desc"
+                SortOrder.RATING -> "order[rating]" to "desc"
+                SortOrder.TITLE -> "order[title]" to "asc"
+            }
+        )
+        filters.statuses.sorted().forEach { add("status[]" to it) }
+        filters.types.sortedBy { it.ordinal }.forEach { type ->
+            languages(type).forEach { add("originalLanguage[]" to it) }
+        }
+        filters.demographics.sorted().forEach { add("publicationDemographic[]" to it) }
+        if (filters.tagIds.isNotEmpty()) {
+            filters.tagIds.sorted().forEach { add("includedTags[]" to it) }
+            add("includedTagsMode" to "AND")
+        }
+    }
+
+    fun languages(type: ComicType): List<String> = when (type) {
+        ComicType.MANGA -> listOf("ja")
+        ComicType.MANHWA -> listOf("ko")
+        ComicType.MANHUA -> listOf("zh", "zh-hk")
+    }
+}
+
 /** Pure JSON mapping, kept apart so it can be unit tested. */
 object MangaDexParser {
+
+    /** Genres and themes only, grouped and sorted by name. */
+    fun tags(data: JSONArray): List<SourceTag> = (0 until data.length()).mapNotNull { i ->
+        val obj = data.getJSONObject(i)
+        val attrs = obj.optJSONObject("attributes") ?: return@mapNotNull null
+        val group = attrs.optString("group")
+        if (group != "genre" && group != "theme") return@mapNotNull null
+        val name = attrs.optJSONObject("name")?.optString("en")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        SourceTag(obj.getString("id"), name, group)
+    }.sortedWith(compareBy<SourceTag>({ it.group }, { it.name }))
 
     fun mangaList(data: JSONArray): List<RemoteManga> = (0 until data.length()).map { manga(data.getJSONObject(it)) }
 

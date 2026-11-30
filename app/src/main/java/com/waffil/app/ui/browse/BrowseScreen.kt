@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -30,7 +31,10 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,8 +54,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,6 +92,7 @@ fun BrowseScreen(
     val snackbar = remember { SnackbarHostState() }
     val focus = LocalFocusManager.current
     val openManga by rememberUpdatedState(onOpenManga)
+    var showFilters by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -103,6 +110,19 @@ fun BrowseScreen(
     state.preview?.let { preview ->
         PreviewDialog(preview, onAction = viewModel::onAction)
     }
+    if (showFilters) {
+        LaunchedEffect(Unit) { viewModel.onAction(BrowseAction.LoadTags) }
+        BrowseFilterSheet(
+            filters = state.filters,
+            tags = state.tags,
+            isLoadingTags = state.isLoadingTags,
+            onApply = {
+                viewModel.onAction(BrowseAction.SetFilters(it))
+                showFilters = false
+            },
+            onDismiss = { showFilters = false },
+        )
+    }
 
     Scaffold(
         containerColor = Canvas,
@@ -117,6 +137,15 @@ fun BrowseScreen(
                         }
                     },
                     actions = {
+                        if (state.supportsFilters) {
+                            IconButton(onClick = { showFilters = true }) {
+                                BadgedBox(badge = {
+                                    if (state.filters.activeCount > 0) Badge { Text("${state.filters.activeCount}") }
+                                }) {
+                                    Icon(Icons.Outlined.Tune, contentDescription = "Filters", tint = Green)
+                                }
+                            }
+                        }
                         IconButton(onClick = onOpenExtensions) {
                             Icon(Icons.Outlined.Extension, contentDescription = "Extensions", tint = Green)
                         }
@@ -127,6 +156,15 @@ fun BrowseScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (state.sources.size > 1) {
+                        item(key = ALL_SOURCES) {
+                            FilterChip(
+                                selected = state.sourceId == ALL_SOURCES,
+                                onClick = { viewModel.onAction(BrowseAction.SelectSource(ALL_SOURCES)) },
+                                label = { Text("All sources") },
+                            )
+                        }
+                    }
                     items(state.sources, key = { it.id }) { source ->
                         FilterChip(
                             selected = source.id == state.sourceId,
@@ -161,6 +199,7 @@ fun BrowseScreen(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
+                state.sourceId == ALL_SOURCES -> GlobalResults(state, onAction = viewModel::onAction)
                 state.items.isEmpty() && state.isLoading ->
                     CircularProgressIndicator(color = Green, modifier = Modifier.align(Alignment.Center))
                 state.items.isEmpty() && state.error != null ->
@@ -183,7 +222,7 @@ private fun ResultsGrid(state: BrowseState, onAction: (BrowseAction) -> Unit) {
         modifier = Modifier.fillMaxSize(),
     ) {
         items(state.items, key = { it.url }) { manga ->
-            ResultCard(manga, onClick = { onAction(BrowseAction.OpenPreview(manga)) })
+            ResultCard(manga, onClick = { onAction(BrowseAction.OpenPreview(manga, state.sourceId)) })
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
@@ -198,8 +237,57 @@ private fun ResultsGrid(state: BrowseState, onAction: (BrowseAction) -> Unit) {
 }
 
 @Composable
-private fun ResultCard(manga: RemoteManga, onClick: () -> Unit) {
-    Column(Modifier.clickable(onClick = onClick)) {
+private fun GlobalResults(state: BrowseState, onAction: (BrowseAction) -> Unit) {
+    val rows = state.globalResults
+    when {
+        state.query.isBlank() -> Message("Type a title and press search to look in every source.")
+        rows.isNotEmpty() && rows.none { it.isLoading } && rows.all { it.items.isEmpty() } ->
+            Message(
+                if (rows.all { it.failed }) "Could not load titles. Check your connection."
+                else "No results for \"${state.query}\"."
+            )
+        else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+            items(rows.filter { it.isLoading || it.failed || it.items.isNotEmpty() }, key = { it.sourceId }) { row ->
+                SourceRow(row, onAction)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceRow(row: SourceResults, onAction: (BrowseAction) -> Unit) {
+    Column(Modifier.padding(vertical = 8.dp)) {
+        Text(
+            row.sourceName,
+            color = Ink,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        when {
+            row.isLoading ->
+                CircularProgressIndicator(Modifier.padding(16.dp).size(20.dp), color = Green, strokeWidth = 2.dp)
+            row.failed ->
+                Text("Could not load this source.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+            else -> LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(row.items, key = { it.url }) { manga ->
+                    ResultCard(
+                        manga,
+                        onClick = { onAction(BrowseAction.OpenPreview(manga, row.sourceId)) },
+                        modifier = Modifier.width(112.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultCard(manga: RemoteManga, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.clickable(onClick = onClick)) {
         Cover(manga.coverUrl, Modifier.fillMaxWidth().aspectRatio(0.7f))
         Text(
             manga.title,
