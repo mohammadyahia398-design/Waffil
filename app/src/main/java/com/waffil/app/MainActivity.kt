@@ -19,6 +19,7 @@ import androidx.fragment.app.FragmentActivity
 import com.waffil.app.data.settings.SettingsRepository
 import com.waffil.app.data.settings.ThemeMode
 import com.waffil.app.ui.browse.BrowseScreen
+import com.waffil.app.ui.extensions.ExtensionsScreen
 import com.waffil.app.ui.history.HistoryScreen
 import com.waffil.app.ui.library.LibraryScreen
 import com.waffil.app.ui.lock.LockScreen
@@ -85,12 +86,13 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-/** Screens stack as: library -> (browse | history | settings) -> manga -> reader. */
+/** Screens stack as: library -> (browse -> extensions | history | settings) -> manga -> reader. */
 @Composable
 private fun WaffilRoot() {
     var chapterId by rememberSaveable { mutableLongStateOf(NONE) }
     var mangaId by rememberSaveable { mutableLongStateOf(NONE) }
     var showBrowse by rememberSaveable { mutableStateOf(false) }
+    var showExtensions by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
 
@@ -98,17 +100,23 @@ private fun WaffilRoot() {
         when {
             chapterId != NONE -> chapterId = NONE
             mangaId != NONE -> mangaId = NONE
+            showExtensions -> showExtensions = false
             showBrowse -> showBrowse = false
             showHistory -> showHistory = false
             showSettings -> showSettings = false
         }
     }
-    BackHandler(enabled = chapterId != NONE || mangaId != NONE || showBrowse || showHistory || showSettings) { back() }
+    BackHandler(enabled = chapterId != NONE || mangaId != NONE || showExtensions || showBrowse || showHistory || showSettings) { back() }
 
     when {
         chapterId != NONE -> ReaderScreen(chapterId = chapterId, onBack = { back() })
         mangaId != NONE -> MangaScreen(mangaId = mangaId, onOpenChapter = { chapterId = it }, onBack = { back() })
-        showBrowse -> BrowseScreen(onOpenManga = { mangaId = it }, onBack = { back() })
+        showExtensions -> ExtensionsScreen(onBack = { back() })
+        showBrowse -> BrowseScreen(
+            onOpenManga = { mangaId = it },
+            onOpenExtensions = { showExtensions = true },
+            onBack = { back() },
+        )
         showHistory -> HistoryScreen(onOpenChapter = { chapterId = it }, onBack = { back() })
         showSettings -> SettingsScreen(onBack = { back() })
         else -> LibraryScreen(

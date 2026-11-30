@@ -7,12 +7,14 @@ import com.waffil.app.data.backup.BackupRepository
 import com.waffil.app.data.db.MIGRATION_1_2
 import com.waffil.app.data.db.MIGRATION_2_3
 import com.waffil.app.data.db.WaffilDatabase
+import com.waffil.app.data.extensions.ExtensionRepository
 import com.waffil.app.data.remote.OnlineRepository
 import com.waffil.app.data.repository.LibraryRepository
 import com.waffil.app.data.settings.SettingsRepository
 import com.waffil.app.data.source.LocalScanner
 import com.waffil.app.data.source.PageSourceFactory
 import com.waffil.app.ui.browse.BrowseViewModel
+import com.waffil.app.ui.extensions.ExtensionsViewModel
 import com.waffil.app.ui.history.HistoryViewModel
 import com.waffil.app.ui.library.LibraryViewModel
 import com.waffil.app.ui.manga.MangaViewModel
@@ -51,7 +53,9 @@ val networkModule = module {
             .build()
     }
     single { OnlineRepository(androidContext(), get(), get(), get(), get()) }
+    single { ExtensionRepository(androidContext(), get(), get()) }
     viewModelOf(::BrowseViewModel)
+    viewModelOf(::ExtensionsViewModel)
 }
 
 val libraryModule = module {

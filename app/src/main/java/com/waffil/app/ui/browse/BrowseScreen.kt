@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -77,6 +78,7 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun BrowseScreen(
     onOpenManga: (Long) -> Unit,
+    onOpenExtensions: () -> Unit,
     onBack: () -> Unit,
     viewModel: BrowseViewModel = koinViewModel(),
 ) {
@@ -112,6 +114,11 @@ fun BrowseScreen(
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Green)
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = onOpenExtensions) {
+                            Icon(Icons.Outlined.Extension, contentDescription = "Extensions", tint = Green)
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Canvas),
