@@ -80,7 +80,7 @@ import org.koin.androidx.compose.koinViewModel
 fun BrowseScreen(
     onOpenManga: (Long) -> Unit,
     onOpenExtensions: () -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     viewModel: BrowseViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -127,8 +127,11 @@ fun BrowseScreen(
                 TopAppBar(
                     title = { Text("Browse", color = Ink, fontWeight = FontWeight.Bold) },
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            DuoIcon(DuoKind.BACK, contentDescription = "Back", tint = Green)
+                        // Null when Browse is a bottom-bar tab: tabs have no back arrow.
+                        if (onBack != null) {
+                            IconButton(onClick = onBack) {
+                                DuoIcon(DuoKind.BACK, contentDescription = "Back", tint = Green)
+                            }
                         }
                     },
                     actions = {

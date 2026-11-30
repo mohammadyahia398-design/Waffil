@@ -150,8 +150,8 @@ private fun QueueRow(row: DownloadRow, onAction: (DownloadsAction) -> Unit) {
                     }
                 }
                 DownloadStatus.QUEUED -> Text("Waiting", color = Muted, fontSize = 11.sp)
-                DownloadStatus.PAUSED -> Text("Paused", color = Muted, fontSize = 11.sp)
-                DownloadStatus.FAILED -> Text(download.error ?: "Download failed", color = Color(0xFFB3261E), fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                DownloadStatus.PAUSED -> Text("Paused", color = Muted, fontSize = 12.sp)
+                DownloadStatus.FAILED -> Text(download.error ?: "Download failed", color = Color(0xFFB3261E), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 DownloadStatus.DONE -> Unit
             }
         }

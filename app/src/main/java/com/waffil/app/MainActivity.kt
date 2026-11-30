@@ -6,6 +6,25 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.waffil.app.ui.more.MoreScreen
+import com.waffil.app.ui.theme.DuoIcon
+import com.waffil.app.ui.theme.DuoKind
+import com.waffil.app.ui.theme.Green
+import com.waffil.app.ui.theme.Ink
+import com.waffil.app.ui.theme.Mint
+import com.waffil.app.ui.theme.Muted
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -87,16 +106,29 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-/** Screens stack as: library -> (browse -> extensions | history | settings) -> manga -> reader. */
+/** Bottom-bar destinations. Updates joins here once its screen exists. */
+private enum class Tab(val label: String, val icon: DuoKind) {
+    LIBRARY("Library", DuoKind.BOOK),
+    HISTORY("History", DuoKind.HISTORY),
+    BROWSE("Browse", DuoKind.BROWSE),
+    MORE("More", DuoKind.MORE),
+}
+
+/**
+ * A tab sits at the bottom; full screens stack on top of it and hide the bar:
+ * tab -> (extensions | settings | downloads) -> manga -> reader.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WaffilRoot() {
+    var tab by rememberSaveable { mutableStateOf(Tab.LIBRARY) }
     var chapterId by rememberSaveable { mutableLongStateOf(NONE) }
     var mangaId by rememberSaveable { mutableLongStateOf(NONE) }
-    var showBrowse by rememberSaveable { mutableStateOf(false) }
     var showExtensions by rememberSaveable { mutableStateOf(false) }
-    var showHistory by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showDownloads by rememberSaveable { mutableStateOf(false) }
+
+    val onTabRoot = !showDownloads && chapterId == NONE && mangaId == NONE && !showExtensions && !showSettings
 
     fun back() {
         when {
@@ -104,36 +136,69 @@ private fun WaffilRoot() {
             chapterId != NONE -> chapterId = NONE
             mangaId != NONE -> mangaId = NONE
             showExtensions -> showExtensions = false
-            showBrowse -> showBrowse = false
-            showHistory -> showHistory = false
             showSettings -> showSettings = false
+            tab != Tab.LIBRARY -> tab = Tab.LIBRARY
         }
     }
-    BackHandler(enabled = showDownloads || chapterId != NONE || mangaId != NONE || showExtensions || showBrowse || showHistory || showSettings) { back() }
+    // On a tab other than Library, Back returns to Library; on Library it leaves the app.
+    BackHandler(enabled = !onTabRoot || tab != Tab.LIBRARY) { back() }
 
-    when {
-        showDownloads -> DownloadsScreen(onBack = { back() })
-        chapterId != NONE -> ReaderScreen(chapterId = chapterId, onBack = { back() })
-        mangaId != NONE -> MangaScreen(
-            mangaId = mangaId,
-            onOpenChapter = { chapterId = it },
-            onBack = { back() },
-            onOpenDownloads = { showDownloads = true },
-        )
-        showExtensions -> ExtensionsScreen(onBack = { back() })
-        showBrowse -> BrowseScreen(
-            onOpenManga = { mangaId = it },
-            onOpenExtensions = { showExtensions = true },
-            onBack = { back() },
-        )
-        showHistory -> HistoryScreen(onOpenChapter = { chapterId = it }, onBack = { back() })
-        showSettings -> SettingsScreen(onBack = { back() }, onOpenDownloads = { showDownloads = true })
-        else -> LibraryScreen(
-            onOpenManga = { mangaId = it },
-            onOpenBrowse = { showBrowse = true },
-            onOpenHistory = { showHistory = true },
-            onOpenSettings = { showSettings = true },
-        )
+    Scaffold(
+        containerColor = Canvas,
+        // Each screen keeps handling its own insets; this Scaffold only reserves room for the bar.
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = { if (onTabRoot) WaffilBottomBar(selected = tab, onSelect = { tab = it }) },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            when {
+                showDownloads -> DownloadsScreen(onBack = { back() })
+                chapterId != NONE -> ReaderScreen(chapterId = chapterId, onBack = { back() })
+                mangaId != NONE -> MangaScreen(
+                    mangaId = mangaId,
+                    onOpenChapter = { chapterId = it },
+                    onBack = { back() },
+                    onOpenDownloads = { showDownloads = true },
+                )
+                showExtensions -> ExtensionsScreen(onBack = { back() })
+                showSettings -> SettingsScreen(onBack = { back() }, onOpenDownloads = { showDownloads = true })
+                else -> when (tab) {
+                    Tab.LIBRARY -> LibraryScreen(onOpenManga = { mangaId = it })
+                    Tab.HISTORY -> HistoryScreen(onOpenChapter = { chapterId = it })
+                    Tab.BROWSE -> BrowseScreen(
+                        onOpenManga = { mangaId = it },
+                        onOpenExtensions = { showExtensions = true },
+                    )
+                    Tab.MORE -> MoreScreen(
+                        onOpenDownloads = { showDownloads = true },
+                        onOpenExtensions = { showExtensions = true },
+                        onOpenSettings = { showSettings = true },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WaffilBottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+        Tab.entries.forEach { item ->
+            val isSelected = item == selected
+            NavigationBarItem(
+                selected = isSelected,
+                onClick = { onSelect(item) },
+                icon = { DuoIcon(item.icon, tint = if (isSelected) Green else Muted) },
+                label = {
+                    Text(
+                        item.label,
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) Ink else Muted,
+                    )
+                },
+                colors = NavigationBarItemDefaults.colors(indicatorColor = Mint),
+            )
+        }
     }
 }
 

@@ -238,7 +238,7 @@ private fun ChapterRow(
                     if (!chapter.read && chapter.lastReadAt != null && chapter.pageCount > 0) add("Page ${chapter.lastPage + 1} / ${chapter.pageCount}")
                     if (chapter.read) add("Read")
                 }.joinToString(" · ")
-                Text(detail, color = Muted, fontSize = 11.sp)
+                Text(detail, color = Muted, fontSize = 12.sp)
             }
             if (online) DownloadButton(download, chapter, onDownload, onAction)
             IconButton(onClick = { onAction(MangaAction.ToggleBookmark(chapter)) }) {

@@ -52,7 +52,7 @@ import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryScreen(onOpenChapter: (Long) -> Unit, onBack: () -> Unit, viewModel: HistoryViewModel = koinViewModel()) {
+fun HistoryScreen(onOpenChapter: (Long) -> Unit, onBack: (() -> Unit)? = null, viewModel: HistoryViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
@@ -69,7 +69,10 @@ fun HistoryScreen(onOpenChapter: (Long) -> Unit, onBack: () -> Unit, viewModel: 
             TopAppBar(
                 title = { Text("History", color = Ink) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { DuoIcon(DuoKind.BACK, contentDescription = "Back", tint = Green) }
+                    // Null when History is a bottom-bar tab: tabs have no back arrow.
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) { DuoIcon(DuoKind.BACK, contentDescription = "Back", tint = Green) }
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Canvas),
             )
@@ -109,7 +112,7 @@ private fun HistoryItem(row: HistoryRow, onOpen: () -> Unit, onRemove: () -> Uni
             val page = if (row.pageCount > 0) "Page ${row.lastPage + 1} / ${row.pageCount} · " else ""
             Text(
                 page + DateUtils.getRelativeTimeSpanString(row.lastReadAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS),
-                color = Muted, fontSize = 11.sp,
+                color = Muted, fontSize = 12.sp,
             )
         }
         IconButton(onClick = onRemove) { DuoIcon(DuoKind.DELETE, contentDescription = "Remove from history", tint = Muted) }

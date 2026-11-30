@@ -26,7 +26,7 @@ data class WaffilColors(
 )
 
 private val LightColors = WaffilColors(
-    ink = Color(0xFF172A27), muted = Color(0xFF71807B), canvas = Color(0xFFF4F6F2),
+    ink = Color(0xFF172A27), muted = Color(0xFF5E6B67), canvas = Color(0xFFF4F6F2),
     surface = Color.White, accent = Brand, mint = Color(0xFFEAF2ED),
 )
 

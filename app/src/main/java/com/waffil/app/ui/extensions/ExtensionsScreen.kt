@@ -223,7 +223,7 @@ private fun ExtensionRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            if (ext.nsfw) Text("18+", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            if (ext.nsfw) Text("18+", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
         val language = if (ext.lang == "all") "All languages" else ext.lang.uppercase()
         Text(

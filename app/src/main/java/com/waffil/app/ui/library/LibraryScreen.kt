@@ -85,9 +85,6 @@ import java.io.File
 @Composable
 fun LibraryScreen(
     onOpenManga: (Long) -> Unit,
-    onOpenBrowse: () -> Unit,
-    onOpenHistory: () -> Unit,
-    onOpenSettings: () -> Unit,
     viewModel: LibraryViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -132,16 +129,10 @@ fun LibraryScreen(
                     title = {
                         Column {
                             Text("WAFFIL", fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp, color = Ink)
-                            Text("YOUR PERSONAL COMIC SHELF", fontSize = 9.sp, letterSpacing = 1.5.sp, color = Muted)
+                            Text("YOUR PERSONAL COMIC SHELF", fontSize = 11.sp, letterSpacing = 1.5.sp, color = Muted)
                         }
                     },
                     actions = {
-                        IconButton(onClick = onOpenBrowse) {
-                            DuoIcon(DuoKind.BROWSE, contentDescription = "Browse", tint = Green)
-                        }
-                        IconButton(onClick = onOpenHistory) {
-                            DuoIcon(DuoKind.HISTORY, contentDescription = "History", tint = Green)
-                        }
                         if (state.isScanning) {
                             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(Modifier.size(20.dp), color = Green, strokeWidth = 2.dp)
@@ -162,9 +153,6 @@ fun LibraryScreen(
                             tint = Green,
                         )
                     }
-                    IconButton(onClick = onOpenSettings) {
-                            DuoIcon(DuoKind.SETTINGS, contentDescription = "Settings", tint = Green)
-                        }
                         Box {
                             IconButton(onClick = { sortMenu = true }) {
                                 DuoIcon(DuoKind.SORT, contentDescription = "Sort", tint = Green)
@@ -382,7 +370,7 @@ private fun MangaTile(item: MangaWithStats, compact: Boolean, onOpen: () -> Unit
             Badges(item, Modifier.align(Alignment.TopStart).padding(if (compact) 4.dp else 6.dp))
             if (!compact) {
                 Box(Modifier.align(Alignment.TopEnd)) {
-                    IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = { menu = true }) {
                         DuoIcon(DuoKind.MORE, contentDescription = "More", tint = Color.White)
                     }
                 }
@@ -393,7 +381,7 @@ private fun MangaTile(item: MangaWithStats, compact: Boolean, onOpen: () -> Unit
             manga.title, color = Ink, fontSize = if (compact) 11.sp else 12.sp, fontWeight = FontWeight.SemiBold,
             maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (compact) 4.dp else 6.dp),
         )
-        if (!compact) Text(chapterLabel(item.chapterCount), color = Muted, fontSize = 11.sp)
+        if (!compact) Text(chapterLabel(item.chapterCount), color = Muted, fontSize = 12.sp)
     }
 }
 
@@ -413,7 +401,7 @@ private fun MangaRow(item: MangaWithStats, onOpen: () -> Unit, onAction: (Librar
                 Text(chapterLabel(item.chapterCount), color = Muted, fontSize = 12.sp)
                 Badges(item)
             }
-            manga.category?.let { Text(it, color = Green, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+            manga.category?.let { Text(it, color = Green, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
         }
         Box {
             IconButton(onClick = { menu = true }) { DuoIcon(DuoKind.MORE, contentDescription = "More", tint = Muted) }
