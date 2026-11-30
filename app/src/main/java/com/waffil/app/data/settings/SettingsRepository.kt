@@ -28,6 +28,7 @@ data class Settings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val libraryDisplay: LibraryDisplay = LibraryDisplay.GRID,
     val appLock: Boolean = false,
+    val deleteReadDownloads: Boolean = false,
 )
 
 private val Context.settingsStore by preferencesDataStore(name = "waffil_settings")
@@ -38,6 +39,7 @@ class SettingsRepository(private val context: Context) {
     private val themeKey = stringPreferencesKey("theme")
     private val displayKey = stringPreferencesKey("library_display")
     private val lockKey = booleanPreferencesKey("app_lock")
+    private val deleteReadKey = booleanPreferencesKey("delete_read_downloads")
 
     val settings: Flow<Settings> = context.settingsStore.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
@@ -65,11 +67,16 @@ class SettingsRepository(private val context: Context) {
         context.settingsStore.edit { it[lockKey] = enabled }
     }
 
+    suspend fun setDeleteReadDownloads(enabled: Boolean) {
+        context.settingsStore.edit { it[deleteReadKey] = enabled }
+    }
+
     private fun Preferences.toSettings() = Settings(
         defaultReaderMode = ReaderMode.entries.firstOrNull { it.name == this[modeKey] } ?: ReaderMode.PAGED_RTL,
         keepScreenOn = this[keepOnKey] ?: true,
         theme = ThemeMode.entries.firstOrNull { it.name == this[themeKey] } ?: ThemeMode.SYSTEM,
         libraryDisplay = LibraryDisplay.entries.firstOrNull { it.name == this[displayKey] } ?: LibraryDisplay.GRID,
         appLock = this[lockKey] ?: false,
+        deleteReadDownloads = this[deleteReadKey] ?: false,
     )
 }

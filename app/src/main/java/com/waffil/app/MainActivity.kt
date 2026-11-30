@@ -19,6 +19,7 @@ import androidx.fragment.app.FragmentActivity
 import com.waffil.app.data.settings.SettingsRepository
 import com.waffil.app.data.settings.ThemeMode
 import com.waffil.app.ui.browse.BrowseScreen
+import com.waffil.app.ui.downloads.DownloadsScreen
 import com.waffil.app.ui.extensions.ExtensionsScreen
 import com.waffil.app.ui.history.HistoryScreen
 import com.waffil.app.ui.library.LibraryScreen
@@ -95,9 +96,11 @@ private fun WaffilRoot() {
     var showExtensions by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showDownloads by rememberSaveable { mutableStateOf(false) }
 
     fun back() {
         when {
+            showDownloads -> showDownloads = false
             chapterId != NONE -> chapterId = NONE
             mangaId != NONE -> mangaId = NONE
             showExtensions -> showExtensions = false
@@ -106,11 +109,17 @@ private fun WaffilRoot() {
             showSettings -> showSettings = false
         }
     }
-    BackHandler(enabled = chapterId != NONE || mangaId != NONE || showExtensions || showBrowse || showHistory || showSettings) { back() }
+    BackHandler(enabled = showDownloads || chapterId != NONE || mangaId != NONE || showExtensions || showBrowse || showHistory || showSettings) { back() }
 
     when {
+        showDownloads -> DownloadsScreen(onBack = { back() })
         chapterId != NONE -> ReaderScreen(chapterId = chapterId, onBack = { back() })
-        mangaId != NONE -> MangaScreen(mangaId = mangaId, onOpenChapter = { chapterId = it }, onBack = { back() })
+        mangaId != NONE -> MangaScreen(
+            mangaId = mangaId,
+            onOpenChapter = { chapterId = it },
+            onBack = { back() },
+            onOpenDownloads = { showDownloads = true },
+        )
         showExtensions -> ExtensionsScreen(onBack = { back() })
         showBrowse -> BrowseScreen(
             onOpenManga = { mangaId = it },
@@ -118,7 +127,7 @@ private fun WaffilRoot() {
             onBack = { back() },
         )
         showHistory -> HistoryScreen(onOpenChapter = { chapterId = it }, onBack = { back() })
-        showSettings -> SettingsScreen(onBack = { back() })
+        showSettings -> SettingsScreen(onBack = { back() }, onOpenDownloads = { showDownloads = true })
         else -> LibraryScreen(
             onOpenManga = { mangaId = it },
             onOpenBrowse = { showBrowse = true },

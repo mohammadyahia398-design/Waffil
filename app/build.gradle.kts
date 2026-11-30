@@ -56,6 +56,7 @@ dependencies {
     implementation(libs.junrar)
     implementation(libs.commons.compress)
     implementation(libs.okhttp)
+    implementation(libs.androidx.work.runtime.ktx)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation(libs.truth)

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.waffil.app.data.db.ReaderMode
+import com.waffil.app.data.downloads.formatBytes
 import com.waffil.app.data.settings.ThemeMode
 import com.waffil.app.ui.lock.AppLock
 import kotlinx.coroutines.launch
@@ -51,7 +52,7 @@ import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewModel()) {
+fun SettingsScreen(onBack: () -> Unit, onOpenDownloads: () -> Unit = {}, viewModel: SettingsViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -153,6 +154,26 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { export.launch("waffil-backup.json") }, enabled = !state.isBusy) { Text("Back up") }
                 OutlinedButton(onClick = { restore.launch(arrayOf("application/json", "*/*")) }, enabled = !state.isBusy) { Text("Restore") }
+            }
+
+            SectionTitle("Downloads")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text("Delete after reading", color = Ink, fontSize = 14.sp)
+                    Text("Remove a downloaded chapter once you have finished it and opened another.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                }
+                Switch(checked = state.settings.deleteReadDownloads, onCheckedChange = { viewModel.onAction(SettingsAction.SetDeleteReadDownloads(it)) })
+            }
+            Text(
+                "${state.downloadedChapters} chapter${if (state.downloadedChapters == 1) "" else "s"} saved · ${formatBytes(state.downloadBytes)}",
+                color = Muted, fontSize = 12.sp, lineHeight = 18.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onOpenDownloads) { Text("Manage downloads") }
+                OutlinedButton(
+                    onClick = { viewModel.onAction(SettingsAction.DeleteAllDownloads) },
+                    enabled = state.downloadedChapters > 0 && !state.isBusy,
+                ) { Text("Delete all") }
             }
 
             SectionTitle("Storage")

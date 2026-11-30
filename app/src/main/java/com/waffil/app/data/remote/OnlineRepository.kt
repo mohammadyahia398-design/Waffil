@@ -85,6 +85,8 @@ class OnlineRepository(
     }
 
     suspend fun openPages(manga: MangaEntity, chapter: ChapterEntity): PageSource = withContext(io) {
+        // A chapter saved on the device opens without touching the network.
+        DownloadedPageSource.open(downloadDir(chapter.id), io)?.let { return@withContext it }
         val source = requireSource(manga.source)
         val urls = source.pageUrls(RemoteKeys.remoteUrl(chapter.uri))
         if (urls.size != chapter.pageCount) chapterDao.updatePageCount(chapter.id, urls.size)
@@ -92,6 +94,9 @@ class OnlineRepository(
     }
 
     fun isOnline(manga: MangaEntity): Boolean = source(manga.source) != null
+
+    /** Where the pages of a downloaded chapter live. */
+    fun downloadDir(chapterId: Long): File = File(File(context.filesDir, DOWNLOADS_DIR), chapterId.toString())
 
     private fun pageDir(chapterId: Long) = File(File(context.cacheDir, "archives"), "online-$chapterId")
 

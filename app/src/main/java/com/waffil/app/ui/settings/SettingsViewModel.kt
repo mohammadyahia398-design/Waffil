@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.waffil.app.core.DispatcherProvider
 import com.waffil.app.data.backup.BackupRepository
 import com.waffil.app.data.db.ReaderMode
+import com.waffil.app.data.downloads.DownloadRepository
 import com.waffil.app.data.repository.LibraryRepository
 import com.waffil.app.data.settings.Settings
 import com.waffil.app.data.settings.SettingsRepository
@@ -22,6 +23,8 @@ data class SettingsState(
     val settings: Settings = Settings(),
     val isBusy: Boolean = false,
     val message: String? = null,
+    val downloadedChapters: Int = 0,
+    val downloadBytes: Long = 0L,
 )
 
 sealed interface SettingsAction {
@@ -32,6 +35,8 @@ sealed interface SettingsAction {
     data class ExportBackup(val target: Uri) : SettingsAction
     data class RestoreBackup(val source: Uri) : SettingsAction
     data object ClearCache : SettingsAction
+    data class SetDeleteReadDownloads(val enabled: Boolean) : SettingsAction
+    data object DeleteAllDownloads : SettingsAction
     data object DismissMessage : SettingsAction
 }
 
@@ -39,6 +44,7 @@ class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val backupRepository: BackupRepository,
     private val bookRepository: LibraryRepository,
+    private val downloads: DownloadRepository,
     dispatcherProvider: DispatcherProvider,
 ) : ViewModel() {
 
@@ -55,6 +61,14 @@ class SettingsViewModel(
                     _state.update { it.copy(message = error.message) }
                 }
                 .collect { settings -> _state.update { it.copy(settings = settings) } }
+        }
+        viewModelScope.launch(ioDispatcher) {
+            downloads.observeDownloadedCount()
+                .catch { Timber.e(it, "SettingsViewModel: downloads count failed") }
+                .collect { count ->
+                    val bytes = downloads.totalBytes()
+                    _state.update { it.copy(downloadedChapters = count, downloadBytes = bytes) }
+                }
         }
     }
 
@@ -74,6 +88,10 @@ class SettingsViewModel(
             }
             SettingsAction.ClearCache -> runBusy("Could not clear cache") {
                 runCatching { bookRepository.clearCaches() }.onSuccess { report("Cache cleared") }
+            }
+            is SettingsAction.SetDeleteReadDownloads -> launchIo { settingsRepository.setDeleteReadDownloads(action.enabled) }
+            SettingsAction.DeleteAllDownloads -> runBusy("Could not delete downloads") {
+                runCatching { downloads.clearAll() }.onSuccess { report("All downloads deleted") }
             }
             SettingsAction.DismissMessage -> _state.update { it.copy(message = null) }
         }

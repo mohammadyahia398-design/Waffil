@@ -4,7 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.waffil.app.core.DispatcherProvider
 import com.waffil.app.data.db.ChapterEntity
+import com.waffil.app.data.db.DownloadEntity
+import com.waffil.app.data.db.DownloadStatus
 import com.waffil.app.data.db.MangaEntity
+import com.waffil.app.data.downloads.DownloadRepository
 import com.waffil.app.data.remote.OnlineRepository
 import com.waffil.app.data.repository.LibraryRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -22,6 +25,7 @@ import timber.log.Timber
 data class MangaState(
     val manga: MangaEntity? = null,
     val chapters: List<ChapterEntity> = emptyList(),
+    val downloads: Map<Long, DownloadEntity> = emptyMap(),
     val isLoading: Boolean = true,
     val isOnline: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -42,6 +46,11 @@ sealed interface MangaAction {
     data object ToggleSort : MangaAction
     data object ToggleFavorite : MangaAction
     data object Refresh : MangaAction
+    data class Download(val scope: DownloadScope) : MangaAction
+    data class DeleteDownload(val chapter: ChapterEntity) : MangaAction
+    data class CancelDownload(val chapterId: Long) : MangaAction
+    data class RetryDownload(val chapterId: Long) : MangaAction
+    data object DeleteAllDownloads : MangaAction
     data object DismissMessage : MangaAction
 }
 
@@ -54,6 +63,7 @@ class MangaViewModel(
     private val mangaId: Long,
     private val repository: LibraryRepository,
     private val online: OnlineRepository,
+    private val downloads: DownloadRepository,
     dispatcherProvider: DispatcherProvider,
 ) : ViewModel() {
 
@@ -68,15 +78,24 @@ class MangaViewModel(
 
     init {
         viewModelScope.launch(ioDispatcher) {
-            combine(repository.observeManga(mangaId), repository.observeChapters(mangaId)) { manga, chapters -> manga to chapters }
+            combine(
+                repository.observeManga(mangaId),
+                repository.observeChapters(mangaId),
+                downloads.observeForManga(mangaId),
+            ) { manga, chapters, queue -> Triple(manga, chapters, queue) }
                 .catch { error ->
                     Timber.e(error, "MangaViewModel: observe failed")
                     _state.update { it.copy(isLoading = false, message = error.message) }
                 }
-                .collect { (manga, chapters) ->
+                .collect { (manga, chapters, queue) ->
                     if (manga == null) _events.tryEmit(MangaEvent.Gone)
                     val isOnline = manga != null && online.isOnline(manga)
-                    _state.update { it.copy(manga = manga, chapters = chapters, isLoading = false, isOnline = isOnline) }
+                    _state.update {
+                        it.copy(
+                            manga = manga, chapters = chapters, downloads = queue.associateBy { d -> d.chapterId },
+                            isLoading = false, isOnline = isOnline,
+                        )
+                    }
                     // Online titles check for new chapters once each time the page opens.
                     if (isOnline && !refreshedOnOpen) {
                         refreshedOnOpen = true
@@ -98,6 +117,20 @@ class MangaViewModel(
             MangaAction.ToggleSort -> s.manga?.let { m -> launchIo { repository.setChapterSortDesc(m.id, !m.chapterSortDesc) } }
             MangaAction.ToggleFavorite -> s.manga?.let { m -> launchIo { repository.setFavorite(m.id, !m.favorite) } }
             MangaAction.Refresh -> refresh(quiet = false)
+            is MangaAction.Download -> launchIo {
+                val wanted = chaptersToDownload(s.chapters, action.scope, s.downloads)
+                val queued = if (wanted.isEmpty()) 0 else downloads.enqueue(wanted)
+                val text = if (queued == 0) "Nothing new to download" else "Downloading $queued chapter${if (queued == 1) "" else "s"}"
+                _state.update { it.copy(message = text) }
+            }
+            is MangaAction.DeleteDownload -> launchIo { downloads.delete(listOf(action.chapter.id)) }
+            is MangaAction.CancelDownload -> launchIo { downloads.delete(listOf(action.chapterId)) }
+            is MangaAction.RetryDownload -> launchIo { downloads.retry(action.chapterId) }
+            MangaAction.DeleteAllDownloads -> launchIo {
+                val saved = s.downloads.values.filter { it.state == DownloadStatus.DONE }.map { it.chapterId }
+                if (saved.isNotEmpty()) downloads.delete(saved)
+                _state.update { it.copy(message = if (saved.isEmpty()) "No downloaded chapters" else "Deleted ${saved.size} downloaded chapter${if (saved.size == 1) "" else "s"}") }
+            }
             MangaAction.DismissMessage -> _state.update { it.copy(message = null) }
         }
     }
@@ -117,7 +150,8 @@ class MangaViewModel(
                 }
                 .onFailure { error ->
                     Timber.w(error, "MangaViewModel: refresh failed")
-                    _state.update { it.copy(isRefreshing = false, message = "Could not reach the source. Check your connection.") }
+                    // Opening a title offline is normal now that chapters can be downloaded: stay quiet unless asked.
+                    _state.update { it.copy(isRefreshing = false, message = if (quiet) it.message else "Could not reach the source. Check your connection.") }
                 }
         }
     }

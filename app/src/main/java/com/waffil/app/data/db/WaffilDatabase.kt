@@ -5,10 +5,11 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [MangaEntity::class, ChapterEntity::class], version = 3, exportSchema = false)
+@Database(entities = [MangaEntity::class, ChapterEntity::class, DownloadEntity::class], version = 4, exportSchema = false)
 abstract class WaffilDatabase : RoomDatabase() {
     abstract fun mangaDao(): MangaDao
     abstract fun chapterDao(): ChapterDao
+    abstract fun downloadDao(): DownloadDao
 }
 
 /**
@@ -54,4 +55,18 @@ internal val MIGRATION_2_3_SQL = listOf(
     "ALTER TABLE `manga` ADD COLUMN `type` TEXT NOT NULL DEFAULT 'MANGA'",
     "UPDATE `manga` SET `type` = 'MANHWA' WHERE LOWER(TRIM(`category`)) = 'manhwa'",
     "UPDATE `manga` SET `type` = 'MANHUA' WHERE LOWER(TRIM(`category`)) = 'manhua'",
+)
+
+/** Adds the offline downloads queue. */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_3_4_SQL.forEach(db::execSQL)
+    }
+}
+
+internal val MIGRATION_3_4_SQL = listOf(
+    "CREATE TABLE IF NOT EXISTS `downloads` (`chapterId` INTEGER NOT NULL, `mangaId` INTEGER NOT NULL, `status` TEXT NOT NULL, " +
+        "`totalPages` INTEGER NOT NULL, `donePages` INTEGER NOT NULL, `error` TEXT, `queuedAt` INTEGER NOT NULL, " +
+        "PRIMARY KEY(`chapterId`), FOREIGN KEY(`chapterId`) REFERENCES `chapters`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    "CREATE INDEX IF NOT EXISTS `index_downloads_mangaId` ON `downloads` (`mangaId`)",
 )

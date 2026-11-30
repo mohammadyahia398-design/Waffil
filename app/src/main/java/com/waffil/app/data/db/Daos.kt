@@ -124,3 +124,80 @@ interface ChapterDao {
     )
     fun observeHistory(): Flow<List<HistoryRow>>
 }
+
+@Dao
+interface DownloadDao {
+    @Query("SELECT * FROM downloads WHERE mangaId = :mangaId")
+    fun observeForManga(mangaId: Long): Flow<List<DownloadEntity>>
+
+    @Query(
+        """
+        SELECT d.*, m.title AS mangaTitle, c.name AS chapterName
+        FROM downloads d
+        INNER JOIN chapters c ON c.id = d.chapterId
+        INNER JOIN manga m ON m.id = d.mangaId
+        WHERE d.status != 'DONE'
+        ORDER BY d.queuedAt, d.chapterId
+        """
+    )
+    fun observeQueue(): Flow<List<DownloadRow>>
+
+    @Query("SELECT COUNT(*) FROM downloads WHERE status = 'DONE'")
+    fun observeDoneCount(): Flow<Int>
+
+    @Query("SELECT * FROM downloads WHERE chapterId = :chapterId")
+    suspend fun get(chapterId: Long): DownloadEntity?
+
+    @Query("SELECT * FROM downloads WHERE chapterId IN (:ids)")
+    suspend fun getMany(ids: List<Long>): List<DownloadEntity>
+
+    @Query("SELECT * FROM downloads WHERE status = 'QUEUED' ORDER BY queuedAt, chapterId LIMIT 1")
+    suspend fun nextQueued(): DownloadEntity?
+
+    @Query(
+        """
+        SELECT d.chapterId FROM downloads d INNER JOIN chapters c ON c.id = d.chapterId
+        WHERE d.status = 'DONE' AND c.read = 1 AND d.chapterId != :except
+        """
+    )
+    suspend fun readDoneIds(except: Long): List<Long>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(download: DownloadEntity)
+
+    @Query("UPDATE downloads SET status = 'DOWNLOADING', totalPages = :total, donePages = :done, error = NULL WHERE chapterId = :id AND status = 'QUEUED'")
+    suspend fun markDownloading(id: Long, total: Int, done: Int): Int
+
+    @Query("UPDATE downloads SET totalPages = :total, donePages = :done WHERE chapterId = :id AND status = 'DOWNLOADING'")
+    suspend fun updateProgress(id: Long, total: Int, done: Int): Int
+
+    @Query("UPDATE downloads SET status = 'DONE', totalPages = :total, donePages = :total, error = NULL WHERE chapterId = :id AND status = 'DOWNLOADING'")
+    suspend fun markDone(id: Long, total: Int): Int
+
+    @Query("UPDATE downloads SET status = 'FAILED', error = :error WHERE chapterId = :id AND status = 'DOWNLOADING'")
+    suspend fun markFailed(id: Long, error: String?): Int
+
+    @Query("UPDATE downloads SET status = 'QUEUED' WHERE chapterId = :id AND status = 'DOWNLOADING'")
+    suspend fun requeue(id: Long): Int
+
+    @Query("UPDATE downloads SET status = 'QUEUED' WHERE status = 'DOWNLOADING'")
+    suspend fun requeueInterrupted(): Int
+
+    @Query("UPDATE downloads SET status = 'PAUSED' WHERE status IN ('QUEUED', 'DOWNLOADING')")
+    suspend fun pauseAll(): Int
+
+    @Query("UPDATE downloads SET status = 'QUEUED', error = NULL WHERE status = 'PAUSED'")
+    suspend fun resumeAll(): Int
+
+    @Query("UPDATE downloads SET status = 'QUEUED', error = NULL WHERE status = 'FAILED'")
+    suspend fun retryAllFailed(): Int
+
+    @Query("UPDATE downloads SET status = 'QUEUED', error = NULL WHERE chapterId = :id AND status IN ('FAILED', 'PAUSED')")
+    suspend fun retry(id: Long): Int
+
+    @Query("DELETE FROM downloads WHERE chapterId IN (:ids)")
+    suspend fun deleteMany(ids: List<Long>)
+
+    @Query("DELETE FROM downloads")
+    suspend fun deleteAll()
+}

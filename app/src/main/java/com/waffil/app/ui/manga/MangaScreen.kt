@@ -1,6 +1,21 @@
 package com.waffil.app.ui.manga
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.waffil.app.data.db.DownloadEntity
+import com.waffil.app.data.db.DownloadStatus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -74,13 +89,24 @@ import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MangaScreen(mangaId: Long, onOpenChapter: (Long) -> Unit, onBack: () -> Unit) {
+fun MangaScreen(mangaId: Long, onOpenChapter: (Long) -> Unit, onBack: () -> Unit, onOpenDownloads: () -> Unit = {}) {
     val viewModel: MangaViewModel = koinViewModel(key = "manga-$mangaId") { parametersOf(mangaId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val openChapter by rememberUpdatedState(onOpenChapter)
     val back by rememberUpdatedState(onBack)
     var menu by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // Downloads run in the background; on Android 13+ the notification needs a one-time permission.
+    fun startDownload(scope: DownloadScope) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        viewModel.onAction(MangaAction.Download(scope))
+    }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -134,6 +160,14 @@ fun MangaScreen(mangaId: Long, onOpenChapter: (Long) -> Unit, onBack: () -> Unit
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text("Mark all as read") }, onClick = { menu = false; viewModel.onAction(MangaAction.MarkAll(true)) })
                             DropdownMenuItem(text = { Text("Mark all as unread") }, onClick = { menu = false; viewModel.onAction(MangaAction.MarkAll(false)) })
+                            if (state.isOnline) {
+                                HorizontalDivider()
+                                DropdownMenuItem(text = { Text("Download next 5 unread") }, onClick = { menu = false; startDownload(DownloadScope.NextUnread(5)) })
+                                DropdownMenuItem(text = { Text("Download all unread") }, onClick = { menu = false; startDownload(DownloadScope.AllUnread) })
+                                DropdownMenuItem(text = { Text("Download all") }, onClick = { menu = false; startDownload(DownloadScope.All) })
+                                DropdownMenuItem(text = { Text("Delete downloads") }, onClick = { menu = false; viewModel.onAction(MangaAction.DeleteAllDownloads) })
+                                DropdownMenuItem(text = { Text("Manage downloads") }, onClick = { menu = false; onOpenDownloads() })
+                            }
                         }
                     }
                 },
@@ -149,7 +183,13 @@ fun MangaScreen(mangaId: Long, onOpenChapter: (Long) -> Unit, onBack: () -> Unit
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
             item { Header(manga, state, onContinue = { viewModel.onAction(MangaAction.Continue) }) }
             items(state.visibleChapters, key = { it.id }) { chapter ->
-                ChapterRow(chapter, onAction = viewModel::onAction)
+                ChapterRow(
+                    chapter,
+                    download = state.downloads[chapter.id],
+                    online = state.isOnline,
+                    onDownload = { startDownload(it) },
+                    onAction = viewModel::onAction,
+                )
                 HorizontalDivider(color = Mint)
             }
             item { Spacer(Modifier.height(32.dp)) }
@@ -190,7 +230,13 @@ private fun Header(manga: MangaEntity, state: MangaState, onContinue: () -> Unit
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChapterRow(chapter: ChapterEntity, onAction: (MangaAction) -> Unit) {
+private fun ChapterRow(
+    chapter: ChapterEntity,
+    download: DownloadEntity?,
+    online: Boolean,
+    onDownload: (DownloadScope) -> Unit,
+    onAction: (MangaAction) -> Unit,
+) {
     var menu by remember { mutableStateOf(false) }
     val textColor = if (chapter.read) Muted else Ink
     Box {
@@ -210,6 +256,7 @@ private fun ChapterRow(chapter: ChapterEntity, onAction: (MangaAction) -> Unit) 
                 }.joinToString(" · ")
                 Text(detail, color = Muted, fontSize = 11.sp)
             }
+            if (online) DownloadButton(download, chapter, onDownload, onAction)
             IconButton(onClick = { onAction(MangaAction.ToggleBookmark(chapter)) }) {
                 Icon(
                     if (chapter.bookmark) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
@@ -224,6 +271,52 @@ private fun ChapterRow(chapter: ChapterEntity, onAction: (MangaAction) -> Unit) 
                 onClick = { menu = false; onAction(MangaAction.ToggleRead(chapter)) },
             )
             DropdownMenuItem(text = { Text("Mark previous as read") }, onClick = { menu = false; onAction(MangaAction.MarkPreviousRead(chapter)) })
+            if (online) {
+                val saved = download?.state
+                if (saved == DownloadStatus.DONE) {
+                    DropdownMenuItem(text = { Text("Delete download") }, onClick = { menu = false; onAction(MangaAction.DeleteDownload(chapter)) })
+                } else if (saved == null || saved == DownloadStatus.FAILED || saved == DownloadStatus.PAUSED) {
+                    DropdownMenuItem(text = { Text("Download") }, onClick = { menu = false; onDownload(DownloadScope.Only(chapter)) })
+                }
+                DropdownMenuItem(text = { Text("Download from here") }, onClick = { menu = false; onDownload(DownloadScope.From(chapter)) })
+            }
+        }
+    }
+}
+
+/** One button that changes with the chapter's download: start, waiting, progress, paused, failed or saved. */
+@Composable
+private fun DownloadButton(
+    download: DownloadEntity?,
+    chapter: ChapterEntity,
+    onDownload: (DownloadScope) -> Unit,
+    onAction: (MangaAction) -> Unit,
+) {
+    when (download?.state) {
+        null -> IconButton(onClick = { onDownload(DownloadScope.Only(chapter)) }) {
+            Icon(Icons.Outlined.Download, contentDescription = "Download", tint = Muted)
+        }
+        DownloadStatus.QUEUED -> IconButton(onClick = { onAction(MangaAction.CancelDownload(chapter.id)) }) {
+            Icon(Icons.Outlined.Schedule, contentDescription = "Queued. Tap to cancel", tint = Muted)
+        }
+        DownloadStatus.DOWNLOADING -> IconButton(onClick = { onAction(MangaAction.CancelDownload(chapter.id)) }) {
+            Box(contentAlignment = Alignment.Center) {
+                if ((download?.totalPages ?: 0) > 0) {
+                    CircularProgressIndicator(progress = { download?.progress ?: 0f }, modifier = Modifier.size(24.dp), color = Green, strokeWidth = 2.dp)
+                } else {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Green, strokeWidth = 2.dp)
+                }
+                Icon(Icons.Outlined.Close, contentDescription = "Downloading. Tap to cancel", tint = Green, modifier = Modifier.size(12.dp))
+            }
+        }
+        DownloadStatus.PAUSED -> IconButton(onClick = { onAction(MangaAction.RetryDownload(chapter.id)) }) {
+            Icon(Icons.Outlined.Pause, contentDescription = "Paused. Tap to resume", tint = Muted)
+        }
+        DownloadStatus.FAILED -> IconButton(onClick = { onAction(MangaAction.RetryDownload(chapter.id)) }) {
+            Icon(Icons.Outlined.ErrorOutline, contentDescription = "Download failed. Tap to retry", tint = Color(0xFFB3261E))
+        }
+        DownloadStatus.DONE -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.DownloadDone, contentDescription = "Downloaded", tint = Green)
         }
     }
 }

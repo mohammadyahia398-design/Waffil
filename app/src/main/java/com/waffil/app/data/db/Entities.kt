@@ -87,3 +87,35 @@ data class HistoryRow(
     val pageCount: Int,
     val lastReadAt: Long,
 )
+
+enum class DownloadStatus { QUEUED, DOWNLOADING, PAUSED, FAILED, DONE }
+
+/** One chapter saved (or waiting to be saved) on the device for offline reading. */
+@Entity(
+    tableName = "downloads",
+    foreignKeys = [
+        ForeignKey(entity = ChapterEntity::class, parentColumns = ["id"], childColumns = ["chapterId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index(value = ["mangaId"])],
+)
+data class DownloadEntity(
+    @PrimaryKey val chapterId: Long,
+    val mangaId: Long,
+    val status: String,
+    val totalPages: Int = 0,
+    val donePages: Int = 0,
+    val error: String? = null,
+    val queuedAt: Long,
+) {
+    val state: DownloadStatus
+        get() = DownloadStatus.entries.firstOrNull { it.name == status } ?: DownloadStatus.FAILED
+    val progress: Float
+        get() = if (totalPages <= 0) 0f else (donePages.toFloat() / totalPages).coerceIn(0f, 1f)
+}
+
+/** A queued download with the names the Downloads screen shows. */
+data class DownloadRow(
+    @Embedded val download: DownloadEntity,
+    val mangaTitle: String,
+    val chapterName: String,
+)

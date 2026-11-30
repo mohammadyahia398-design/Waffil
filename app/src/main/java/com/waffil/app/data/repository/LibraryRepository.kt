@@ -16,6 +16,7 @@ import com.waffil.app.data.db.MangaEntity
 import com.waffil.app.data.db.MangaWithStats
 import com.waffil.app.data.db.ReaderMode
 import com.waffil.app.data.db.WaffilDatabase
+import com.waffil.app.data.downloads.DownloadRepository
 import com.waffil.app.data.remote.OnlineRepository
 import com.waffil.app.data.settings.SettingsRepository
 import com.waffil.app.data.source.ChapterNames
@@ -53,6 +54,7 @@ class LibraryRepository(
     private val scanner: LocalScanner,
     private val settings: SettingsRepository,
     private val online: OnlineRepository,
+    private val downloads: DownloadRepository,
     dispatchers: DispatcherProvider,
 ) {
     private val io = dispatchers.io()
@@ -170,6 +172,7 @@ class LibraryRepository(
 
     suspend fun openChapter(id: Long): Result<OpenedChapter> = withContext(io) {
         runCatching {
+            if (settings.current().deleteReadDownloads) runCatching { downloads.pruneRead(exceptChapterId = id) }
             val chapter = chapterDao.get(id) ?: error("This chapter is no longer in your library")
             val manga = mangaDao.get(chapter.mangaId) ?: error("This title is no longer in your library")
             val siblings = chapterDao.getForManga(manga.id)
@@ -194,6 +197,7 @@ class LibraryRepository(
             mangaDao.delete(mangaId)
         }
         chapters.forEach { sources.clearCache(it.id) }
+        downloads.deleteFiles(chapters.map { it.id })
         manga.coverPath?.let { File(it).delete() }
         if (!manga.isFolder) {
             runCatching {
