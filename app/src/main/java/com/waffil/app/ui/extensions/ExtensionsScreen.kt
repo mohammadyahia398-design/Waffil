@@ -1,7 +1,5 @@
 package com.waffil.app.ui.extensions
 
-import com.waffil.app.ui.theme.DuoIcon
-import com.waffil.app.ui.theme.DuoKind
 import android.content.ActivityNotFoundException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,11 +15,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -108,7 +110,7 @@ fun ExtensionsScreen(
                 title = { Text("Extensions", color = Ink, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        DuoIcon(DuoKind.BACK, contentDescription = "Back", tint = Green)
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Green)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Canvas),
@@ -163,7 +165,7 @@ fun ExtensionsScreen(
                         onValueChange = { viewModel.onAction(ExtensionsAction.QueryChanged(it)) },
                         placeholder = { Text("Search extensions") },
                         singleLine = true,
-                        leadingIcon = { DuoIcon(DuoKind.SEARCH, contentDescription = null, tint = Muted) },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = Muted) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -181,6 +183,7 @@ fun ExtensionsScreen(
                     ExtensionRow(
                         ext = ext,
                         installed = state.installed[ext.pkg],
+                        loadError = state.loadErrors[ext.pkg],
                         busy = ext.pkg in state.busy,
                         onAction = viewModel::onAction,
                     )
@@ -202,6 +205,7 @@ fun ExtensionsScreen(
 private fun ExtensionRow(
     ext: ExtensionInfo,
     installed: InstalledExtension?,
+    loadError: String?,
     busy: Boolean,
     onAction: (ExtensionsAction) -> Unit,
 ) {
@@ -223,7 +227,7 @@ private fun ExtensionRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            if (ext.nsfw) Text("18+", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            if (ext.nsfw) Text("18+", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         val language = if (ext.lang == "all") "All languages" else ext.lang.uppercase()
         Text(
@@ -231,6 +235,9 @@ private fun ExtensionRow(
             color = Muted,
             fontSize = 12.sp,
         )
+        if (installed != null && loadError != null) {
+            Text("Could not load: $loadError", color = Muted, fontSize = 12.sp)
+        }
         Row(
             Modifier.fillMaxWidth().padding(top = 6.dp),
             verticalAlignment = Alignment.CenterVertically,

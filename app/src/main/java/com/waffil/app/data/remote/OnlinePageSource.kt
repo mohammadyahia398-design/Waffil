@@ -7,8 +7,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -20,8 +19,8 @@ import java.util.concurrent.ConcurrentHashMap
 class OnlinePageSource(
     private val urls: List<String>,
     private val dir: File,
-    private val client: OkHttpClient,
     private val dispatcher: CoroutineDispatcher,
+    private val fetch: suspend (String) -> Response,
 ) : PageSource {
     private val locks = ConcurrentHashMap<Int, Mutex>()
     override val pageCount: Int get() = urls.size
@@ -35,12 +34,12 @@ class OnlinePageSource(
         decodeSampled(file.readBytes(), targetWidth)
     }
 
-    private fun download(url: String, target: File) {
+    private suspend fun download(url: String, target: File) {
         dir.mkdirs()
         var lastError: IOException? = null
         repeat(3) {
             try {
-                client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                fetch(url).use { response ->
                     if (!response.isSuccessful) throw IOException("Page download failed (${response.code})")
                     val temp = File(dir, "${target.name}.part")
                     response.body?.byteStream()?.use { input -> temp.outputStream().use { input.copyTo(it) } }

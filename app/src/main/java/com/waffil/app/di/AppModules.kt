@@ -6,10 +6,10 @@ import com.waffil.app.core.DispatcherProvider
 import com.waffil.app.data.backup.BackupRepository
 import com.waffil.app.data.db.MIGRATION_1_2
 import com.waffil.app.data.db.MIGRATION_2_3
-import com.waffil.app.data.db.MIGRATION_3_4
 import com.waffil.app.data.db.WaffilDatabase
-import com.waffil.app.data.downloads.DownloadRepository
 import com.waffil.app.data.extensions.ExtensionInstaller
+import com.waffil.app.data.extensions.ExtensionLoader
+import com.waffil.app.data.extensions.ExtensionRegistry
 import com.waffil.app.data.extensions.ExtensionRepository
 import com.waffil.app.data.remote.OnlineRepository
 import com.waffil.app.data.repository.LibraryRepository
@@ -17,14 +17,12 @@ import com.waffil.app.data.settings.SettingsRepository
 import com.waffil.app.data.source.LocalScanner
 import com.waffil.app.data.source.PageSourceFactory
 import com.waffil.app.ui.browse.BrowseViewModel
-import com.waffil.app.ui.downloads.DownloadsViewModel
 import com.waffil.app.ui.extensions.ExtensionsViewModel
 import com.waffil.app.ui.history.HistoryViewModel
 import com.waffil.app.ui.library.LibraryViewModel
 import com.waffil.app.ui.manga.MangaViewModel
 import com.waffil.app.ui.reader.ReaderViewModel
 import com.waffil.app.ui.settings.SettingsViewModel
-import com.waffil.app.ui.updates.UpdatesViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
@@ -41,7 +39,7 @@ val dispatcherModule = module {
 val databaseModule = module {
     single {
         Room.databaseBuilder(androidContext(), WaffilDatabase::class.java, "waffil.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
     }
 }
@@ -57,23 +55,22 @@ val networkModule = module {
             }
             .build()
     }
-    single { OnlineRepository(androidContext(), get(), get(), get(), get()) }
-    single { DownloadRepository(androidContext(), get(), get(), get(), get()) }
+    single { ExtensionLoader(androidContext()) }
+    single { ExtensionRegistry(get(), get(), get()) }
+    single { OnlineRepository(androidContext(), get(), get(), get(), get(), get()) }
     single { ExtensionRepository(androidContext(), get(), get()) }
     single { ExtensionInstaller(androidContext(), get()) }
     viewModelOf(::BrowseViewModel)
     viewModelOf(::ExtensionsViewModel)
-    viewModelOf(::DownloadsViewModel)
-    viewModelOf(::UpdatesViewModel)
 }
 
 val libraryModule = module {
     single { PageSourceFactory(androidContext(), get()) }
     single { LocalScanner(androidContext()) }
-    single { LibraryRepository(androidContext(), get(), get(), get(), get(), get(), get(), get()) }
+    single { LibraryRepository(androidContext(), get(), get(), get(), get(), get(), get()) }
     viewModelOf(::LibraryViewModel)
     viewModelOf(::HistoryViewModel)
-    viewModel { params -> MangaViewModel(params.get(), get(), get(), get(), get()) }
+    viewModel { params -> MangaViewModel(params.get(), get(), get(), get()) }
 }
 
 val readerModule = module {

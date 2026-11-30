@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.waffil.app.data.extensions.ExtensionIndexParser
 import com.waffil.app.data.extensions.ExtensionInfo
 import com.waffil.app.data.extensions.ExtensionInstaller
+import com.waffil.app.data.extensions.ExtensionRegistry
 import com.waffil.app.data.extensions.ExtensionRepository
 import com.waffil.app.data.extensions.FetchResult
 import com.waffil.app.data.extensions.InstalledExtension
@@ -25,6 +26,7 @@ data class ExtensionsState(
     val indexUrl: String = "",
     val extensions: List<ExtensionInfo> = emptyList(),
     val installed: Map<String, InstalledExtension> = emptyMap(),
+    val loadErrors: Map<String, String> = emptyMap(),
     val busy: Set<String> = emptySet(),
     val query: String = "",
     val showNsfw: Boolean = false,
@@ -51,6 +53,7 @@ sealed interface ExtensionsEvent {
 class ExtensionsViewModel(
     private val repository: ExtensionRepository,
     private val installer: ExtensionInstaller,
+    private val registry: ExtensionRegistry,
 ) : ViewModel() {
 
     private var loadJob: Job? = null
@@ -62,6 +65,9 @@ class ExtensionsViewModel(
     val events: SharedFlow<ExtensionsEvent> = _events.asSharedFlow()
 
     init {
+        viewModelScope.launch {
+            registry.errors.collect { errors -> _state.update { it.copy(loadErrors = errors) } }
+        }
         refreshInstalled()
         viewModelScope.launch {
             val saved = repository.repoUrl.first()
@@ -89,6 +95,7 @@ class ExtensionsViewModel(
         viewModelScope.launch {
             val map = installer.installed()
             _state.update { it.copy(installed = map) }
+            registry.reload()
         }
     }
 
