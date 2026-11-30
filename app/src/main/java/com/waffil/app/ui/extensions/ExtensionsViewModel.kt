@@ -17,13 +17,23 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** One repository in the user's list, with what the last load found. */
+data class RepoEntry(
+    val input: String,
+    val indexUrl: String,
+    val label: String,
+    val error: String? = null,
+    val count: Int = 0,
+)
+
 data class ExtensionsState(
+    val repos: List<RepoEntry> = emptyList(),
+    val selectedRepo: String? = null,
+    val showAddDialog: Boolean = false,
     val repoInput: String = "",
-    val indexUrl: String = "",
     val extensions: List<ExtensionInfo> = emptyList(),
     val installed: Map<String, InstalledExtension> = emptyMap(),
     val loadErrors: Map<String, String> = emptyMap(),
@@ -31,12 +41,16 @@ data class ExtensionsState(
     val query: String = "",
     val showNsfw: Boolean = false,
     val isLoading: Boolean = false,
-    val error: String? = null,
     val message: String? = null,
 )
 
 sealed interface ExtensionsAction {
+    data object OpenAddDialog : ExtensionsAction
+    data object CloseAddDialog : ExtensionsAction
     data class RepoChanged(val value: String) : ExtensionsAction
+    data object ConfirmAdd : ExtensionsAction
+    data class RemoveRepo(val input: String) : ExtensionsAction
+    data class SelectRepo(val indexUrl: String?) : ExtensionsAction
     data object Load : ExtensionsAction
     data class QueryChanged(val value: String) : ExtensionsAction
     data class ShowNsfw(val value: Boolean) : ExtensionsAction
@@ -70,9 +84,9 @@ class ExtensionsViewModel(
         }
         refreshInstalled()
         viewModelScope.launch {
-            val saved = repository.repoUrl.first()
-            if (saved.isNotBlank()) {
-                _state.update { it.copy(repoInput = saved) }
+            val saved = repository.currentRepos()
+            if (saved.isNotEmpty()) {
+                _state.update { it.copy(repos = saved.map { entryFor(it) }) }
                 load()
             }
         }
@@ -80,7 +94,12 @@ class ExtensionsViewModel(
 
     fun onAction(action: ExtensionsAction) {
         when (action) {
+            ExtensionsAction.OpenAddDialog -> _state.update { it.copy(showAddDialog = true, repoInput = "") }
+            ExtensionsAction.CloseAddDialog -> _state.update { it.copy(showAddDialog = false) }
             is ExtensionsAction.RepoChanged -> _state.update { it.copy(repoInput = action.value) }
+            ExtensionsAction.ConfirmAdd -> addRepo()
+            is ExtensionsAction.RemoveRepo -> removeRepo(action.input)
+            is ExtensionsAction.SelectRepo -> _state.update { it.copy(selectedRepo = action.indexUrl) }
             ExtensionsAction.Load -> load()
             is ExtensionsAction.QueryChanged -> _state.update { it.copy(query = action.value) }
             is ExtensionsAction.ShowNsfw -> _state.update { it.copy(showNsfw = action.value) }
@@ -108,7 +127,7 @@ class ExtensionsViewModel(
         }
         _state.update { it.copy(busy = it.busy + ext.pkg) }
         viewModelScope.launch {
-            val file = repository.download(ext, _state.value.indexUrl)
+            val file = repository.download(ext)
             _state.update {
                 it.copy(
                     busy = it.busy - ext.pkg,
@@ -119,24 +138,75 @@ class ExtensionsViewModel(
         }
     }
 
-    private fun load() {
-        val input = _state.value.repoInput
+    private fun entryFor(input: String): RepoEntry {
         val indexUrl = ExtensionIndexParser.indexUrl(input)
-        if (indexUrl.isEmpty()) {
-            _state.update { it.copy(error = "Enter a repository address first.") }
+        val label = if (indexUrl.isEmpty()) input else ExtensionIndexParser.repoLabel(indexUrl)
+        return RepoEntry(input = input, indexUrl = indexUrl, label = label)
+    }
+
+    private fun addRepo() {
+        val input = _state.value.repoInput.trim()
+        val indexUrl = ExtensionIndexParser.indexUrl(input)
+        when {
+            indexUrl.isEmpty() ->
+                _state.update { it.copy(message = "Enter a repository address first.") }
+            _state.value.repos.any { it.indexUrl == indexUrl } ->
+                _state.update { it.copy(showAddDialog = false, message = "This repository is already added.") }
+            else -> {
+                _state.update { it.copy(showAddDialog = false, repos = it.repos + entryFor(input)) }
+                viewModelScope.launch {
+                    repository.addRepo(input)
+                    load()
+                }
+            }
+        }
+    }
+
+    private fun removeRepo(input: String) {
+        val removed = _state.value.repos.firstOrNull { it.input == input } ?: return
+        loadJob?.cancel()
+        _state.update {
+            it.copy(
+                repos = it.repos - removed,
+                extensions = it.extensions.filter { ext -> ext.repoUrl != removed.indexUrl },
+                selectedRepo = it.selectedRepo?.takeIf { sel -> sel != removed.indexUrl },
+                isLoading = false,
+            )
+        }
+        viewModelScope.launch { repository.removeRepo(input) }
+    }
+
+    /** Loads all repositories together and merges their extensions into one list. */
+    private fun load() {
+        val inputs = _state.value.repos.map { it.input }
+        loadJob?.cancel()
+        if (inputs.isEmpty()) {
+            _state.update { it.copy(isLoading = false, extensions = emptyList()) }
             return
         }
-        loadJob?.cancel()
-        _state.update { it.copy(isLoading = true, error = null) }
+        _state.update { it.copy(isLoading = true) }
         loadJob = viewModelScope.launch {
-            repository.saveRepoUrl(input.trim())
-            when (val result = repository.fetch(indexUrl)) {
-                is FetchResult.Success ->
-                    _state.update {
-                        it.copy(isLoading = false, indexUrl = indexUrl, extensions = result.extensions, error = null)
-                    }
-                is FetchResult.Failure ->
-                    _state.update { it.copy(isLoading = false, extensions = emptyList(), error = result.message) }
+            val results = repository.fetchAll(inputs)
+            val entries = results.map { r ->
+                val ok = r.result as? FetchResult.Success
+                RepoEntry(
+                    input = r.input,
+                    indexUrl = r.indexUrl,
+                    label = r.label,
+                    error = (r.result as? FetchResult.Failure)?.message,
+                    count = ok?.extensions?.size ?: 0,
+                )
+            }
+            val merged = results
+                .flatMap { (it.result as? FetchResult.Success)?.extensions.orEmpty() }
+                .sortedBy { it.displayName.lowercase() }
+            _state.update { s ->
+                s.copy(
+                    isLoading = false,
+                    repos = entries,
+                    extensions = merged,
+                    selectedRepo = s.selectedRepo?.takeIf { sel -> entries.any { it.indexUrl == sel } },
+                )
             }
         }
     }

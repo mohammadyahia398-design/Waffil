@@ -4,6 +4,7 @@ import com.waffil.app.ui.theme.DuoIcon
 import com.waffil.app.ui.theme.DuoKind
 import android.content.ActivityNotFoundException
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,11 +13,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -74,8 +77,8 @@ fun ExtensionsScreen(
     val focus = LocalFocusManager.current
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
-    val visible = remember(state.extensions, state.query, state.showNsfw) {
-        filterExtensions(state.extensions, state.query, state.showNsfw)
+    val visible = remember(state.extensions, state.query, state.showNsfw, state.selectedRepo) {
+        filterExtensions(state.extensions, state.query, state.showNsfw, state.selectedRepo)
     }
 
     // Installing or removing happens in the system; look again when the user comes back.
@@ -100,6 +103,38 @@ fun ExtensionsScreen(
         }
     }
 
+    if (state.showAddDialog) {
+        AlertDialog(
+            onDismissRequest = { viewModel.onAction(ExtensionsAction.CloseAddDialog) },
+            title = { Text("Add repository") },
+            text = {
+                OutlinedTextField(
+                    value = state.repoInput,
+                    onValueChange = { viewModel.onAction(ExtensionsAction.RepoChanged(it)) },
+                    label = { Text("Repository address") },
+                    placeholder = { Text("https://.../repo") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = {
+                        focus.clearFocus()
+                        viewModel.onAction(ExtensionsAction.ConfirmAdd)
+                    }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.onAction(ExtensionsAction.ConfirmAdd) }) {
+                    Text("Add", color = Green)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.onAction(ExtensionsAction.CloseAddDialog) }) {
+                    Text("Cancel", color = Green)
+                }
+            },
+        )
+    }
+
     Scaffold(
         containerColor = Canvas,
         snackbarHost = { SnackbarHost(snackbar) },
@@ -121,33 +156,53 @@ fun ExtensionsScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                OutlinedTextField(
-                    value = state.repoInput,
-                    onValueChange = { viewModel.onAction(ExtensionsAction.RepoChanged(it)) },
-                    label = { Text("Repository address") },
-                    placeholder = { Text("https://.../index.min.json") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = {
-                        focus.clearFocus()
-                        viewModel.onAction(ExtensionsAction.Load)
-                    }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Text("Repositories", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
             item {
-                Button(
-                    onClick = {
-                        focus.clearFocus()
-                        viewModel.onAction(ExtensionsAction.Load)
-                    },
-                    enabled = !state.isLoading,
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand, contentColor = Color.White),
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Load extensions") }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = { viewModel.onAction(ExtensionsAction.OpenAddDialog) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand, contentColor = Color.White),
+                    ) { Text("Add repository") }
+                    if (state.repos.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = { viewModel.onAction(ExtensionsAction.Load) },
+                            enabled = !state.isLoading,
+                        ) { Text("Refresh", color = Green) }
+                    }
+                }
             }
-            state.error?.let { message ->
-                item { Text(message, color = Muted, fontSize = 13.sp) }
+            items(state.repos, key = { "repo|" + it.input }) { repo ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Mint)
+                        .padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            repo.label,
+                            color = Ink,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            repo.error ?: "${repo.count} extensions",
+                            color = Muted,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    TextButton(onClick = { viewModel.onAction(ExtensionsAction.RemoveRepo(repo.input)) }) {
+                        Text("Remove", color = Green)
+                    }
+                }
             }
             if (state.isLoading) {
                 item {
@@ -157,6 +212,27 @@ fun ExtensionsScreen(
                 }
             }
             if (state.extensions.isNotEmpty()) {
+                if (state.repos.size > 1) {
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FilterChip(
+                                selected = state.selectedRepo == null,
+                                onClick = { viewModel.onAction(ExtensionsAction.SelectRepo(null)) },
+                                label = { Text("All") },
+                            )
+                            state.repos.forEach { repo ->
+                                FilterChip(
+                                    selected = state.selectedRepo == repo.indexUrl,
+                                    onClick = { viewModel.onAction(ExtensionsAction.SelectRepo(repo.indexUrl)) },
+                                    label = { Text(repo.label) },
+                                )
+                            }
+                        }
+                    }
+                }
                 item {
                     OutlinedTextField(
                         value = state.query,
@@ -177,7 +253,7 @@ fun ExtensionsScreen(
                 item {
                     Text("${visible.size} extensions", color = Muted, fontSize = 12.sp)
                 }
-                items(visible, key = { it.pkg }) { ext ->
+                items(visible, key = { it.repoUrl + "|" + it.pkg }) { ext ->
                     ExtensionRow(
                         ext = ext,
                         installed = state.installed[ext.pkg],
@@ -186,10 +262,10 @@ fun ExtensionsScreen(
                         onAction = viewModel::onAction,
                     )
                 }
-            } else if (!state.isLoading && state.error == null) {
+            } else if (!state.isLoading && state.repos.isEmpty()) {
                 item {
                     Text(
-                        "Add the address of an extension repository to see what is available.",
+                        "Add a repository to see the extensions it offers.",
                         color = Muted,
                         fontSize = 13.sp,
                     )
@@ -233,6 +309,9 @@ private fun ExtensionRow(
             color = Muted,
             fontSize = 12.sp,
         )
+        if (ext.repoName.isNotEmpty()) {
+            Text(ext.repoName, color = Muted, fontSize = 12.sp)
+        }
         if (installed != null && loadError != null) {
             Text("Could not load: $loadError", color = Muted, fontSize = 12.sp)
         }
