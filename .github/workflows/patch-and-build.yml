@@ -1,17 +1,17 @@
 name: Waffil Patch Apply and Build
 
-# الاستخدام: ارفع ملف باتش .zip داخل مجلد patches/ في فرع main
-# (مثال: patches/batch-03.zip) أو patch.zip في جذر المستودع، أو شغّل الـ workflow يدويًا مع اسم الملف.
+# الاستخدام: ارفع ملف باتش .zip في جذر المستودع (فرع main)
+# (مثال: patch-01.zip) أو شغّل الـ workflow يدويًا مع اسم الملف.
 # الـ workflow: يفك الضغط -> يضع الملفات في مساراتها -> يبني -> يدمج في main فقط إذا نجح البناء.
 
 on:
   push:
     branches: [main]
-    paths: ["patches/*.zip", "patch.zip"]
+    paths: ["*.zip"]
   workflow_dispatch:
     inputs:
       patch_file:
-        description: "Patch zip path, e.g. patches/batch-03.zip"
+        description: "Patch zip name in repo root, e.g. patch-01.zip"
         required: true
 
 permissions:
@@ -47,14 +47,14 @@ jobs:
           if [ "$EVENT" = "workflow_dispatch" ]; then
             files="$INPUT_FILE"
           elif [ -n "${BEFORE:-}" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE" 2>/dev/null; then
-            files="$(git diff --name-only --diff-filter=AM "$BEFORE" HEAD -- 'patches/*.zip' 'patch.zip' | sort | tr '\n' ' ')"
+            files="$(git diff --name-only --diff-filter=AM "$BEFORE" HEAD -- ':(glob)*.zip' | sort | tr '\n' ' ')"
           else
-            files="$(ls patches/*.zip patch.zip 2>/dev/null | sort | tr '\n' ' ' || true)"
+            files="$(ls *.zip 2>/dev/null | sort | tr '\n' ' ' || true)"
           fi
           files="$(echo "$files" | xargs || true)"
           valid=""
           for f in $files; do
-            if [[ "$f" =~ ^(patches/[A-Za-z0-9._-]+|patch)\.zip$ ]] && [ -f "$f" ]; then
+            if [[ "$f" =~ ^[A-Za-z0-9._-]+\.zip$ ]] && [ -f "$f" ]; then
               valid="$valid $f"
             else
               echo "::warning::Skipping invalid or missing patch name: $f"
@@ -162,26 +162,25 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Ensure Android platform
-        run: |
-          set -euo pipefail
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          if [ -d "$SDK/platforms/android-35" ] && [ -d "$SDK/build-tools/35.0.0" ]; then
-            echo "Android SDK ready."
-          else
-            yes | sdkmanager --licenses > /dev/null || true
-            sdkmanager "platforms;android-35" "build-tools;35.0.0"
-          fi
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
 
-      - name: Test and assemble debug APK
-        run: |
-          set -o pipefail
-          gradle --no-daemon testDebugUnitTest assembleDebug 2>&1 | tee -a build.log
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Assemble debug APK
+        run: gradle --no-daemon assembleDebug
 
       - name: Verify APK exists
         run: test -s app/build/outputs/apk/debug/app-debug.apk
@@ -206,39 +205,3 @@ jobs:
           git push origin main
           git push origin --delete "$BRANCH"
           echo "Build green. Merged into main." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Publish APK to Releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag="build-${GITHUB_RUN_NUMBER}"
-          cp app/build/outputs/apk/debug/app-debug.apk "Waffil-${tag}.apk"
-          gh release create "$tag" "Waffil-${tag}.apk" \
-            --target main \
-            --title "Waffil ${tag}" \
-            --notes "Debug build from: ${FILES}" \
-            --latest
-          echo "APK published: Releases -> ${tag}" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Error summary
-        if: failure()
-        run: |
-          {
-            echo "## ❌ Build failed"
-            echo ""
-            if [ -f build.log ]; then
-              echo "### Errors (copy this)"
-              echo '```'
-              grep -E "^e: |error:|FAILED|What went wrong|Could not|Unresolved reference|> Task .*FAILED" build.log \
-                | grep -v "^> Configure" | awk '!seen[$0]++' | head -40 || true
-              echo '```'
-              echo ""
-              echo "### What went wrong"
-              echo '```'
-              awk '/\* What went wrong:/{f=1} /\* Try:/{f=0} f' build.log | head -25 || true
-              echo '```'
-            else
-              echo "No build log: failure happened before the build (patch step). Check that step's log."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
